@@ -25,3 +25,11 @@ the Windows integration test.
 - Expand differential tests for integer boundaries, memory and diagnostics.
 - Repeat on a clean second Windows installation and review the release contents.
 - Test additional code generators separately before advertising support.
+
+## Input checks
+
+The self-host rejects source at 262,140 bytes or larger. Its token table has
+32,768 entries including the end marker. Capacity errors exit with code 4.
+Selected syntax errors exit with code 5. Tests check both limits, a missing
+brace, an unresolved function and a stray top-level return. These checks do
+not establish memory safety. Use trusted input only.

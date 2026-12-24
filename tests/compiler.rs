@@ -47,6 +47,40 @@ fn bootstrap_and_examples() {
         compiler = output;
     }
     assert!(stages[0] == stages[1] && stages[1] == stages[2]);
+    for (case, source, code) in [
+        ("source_limit", " ".repeat(262140), 4),
+        ("token_limit", "1 ".repeat(32769), 4),
+        (
+            "missing_brace",
+            "fn main() -> i64 { return 1;".to_owned(),
+            5,
+        ),
+        (
+            "undefined_function",
+            "fn main() -> i64 { return missing(); }".to_owned(),
+            5,
+        ),
+        ("invalid_top_level", "return 42;".to_owned(), 5),
+    ] {
+        let input = format!("{dir}/{case}.z0");
+        let output = format!("{dir}/{case}.exe");
+        fs::write(&input, source).unwrap();
+        let run = Command::new(&compiler)
+            .args([&input, &output])
+            .output()
+            .unwrap();
+        assert_eq!(run.status.code(), Some(code), "{case}");
+        assert!(!std::path::Path::new(&output).exists());
+        assert_eq!(
+            run.stdout,
+            if code == 4 {
+                "z0c: compiler limit exceeded\n"
+            } else {
+                "z0c: invalid source\n"
+            }
+            .as_bytes()
+        );
+    }
     for (id, tool) in [env!("CARGO_BIN_EXE_z0boot"), compiler.as_str()]
         .iter()
         .enumerate()
