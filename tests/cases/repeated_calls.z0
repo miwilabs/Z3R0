@@ -1,0 +1,2 @@
+fn step(x: i64, k: i64) -> i64 { return x * 2 + k; }
+fn main() -> i64 { let mut v: i64 = 1; v = step(v, 3); v = step(v, 5); v = step(v, 7); let a: i64 = step(2, 1); let b: i64 = step(a, 4); let c: i64 = step(step(1, 2), 3); return v + a + b + c; }

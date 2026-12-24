@@ -1,0 +1,16 @@
+name: Windows compiler checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  bootstrap:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: cargo fmt --check
+      - run: cargo test --locked --offline -j 1
+      - run: cargo build --release --locked --offline -j 1
+      - run: .\target\release\z0boot.exe --check compiler/z0c.z0

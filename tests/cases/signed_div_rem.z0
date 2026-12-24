@@ -1,0 +1,1 @@
+fn main() -> i64 { let a: i64 = 29; let b: i64 = 6; let c: i64 = -17; let d: i64 = 5; let e: i64 = -5; let pc: i64 = 0 - c; let q1: i64 = a / b; let r1: i64 = a % b; let q2: i64 = c / d; let r2: i64 = c % d; let q3: i64 = pc / e; let r3: i64 = pc % e; let q4: i64 = c / e; let r4: i64 = c % e; return q1 * 100 + r1 * 10 + q2 * 7 + r2 * 3 + q3 * 5 + r3 * 2 + q4 * 11 + r4; }

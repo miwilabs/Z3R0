@@ -1,0 +1,35 @@
+fn is_divisible(n: i64, d: i64) -> i64 {
+    let mut rem: i64 = n;
+    while d <= rem {
+        rem = rem - d;
+    }
+    if rem == 0 {
+        return 1;
+    } else {
+        return 0;
+    }
+}
+fn is_prime(n: i64) -> i64 {
+    let mut prime: i64 = 1;
+    let mut d: i64 = 2;
+    if n < 2 {
+        prime = 0;
+    } else {
+        while d * d <= n {
+            if is_divisible(n, d) == 1 {
+                prime = 0;
+            }
+            d = d + 1;
+        }
+    }
+    return prime;
+}
+fn main() -> i64 {
+    let mut n: i64 = 1;
+    let mut count: i64 = 0;
+    while n <= 30 {
+        count = count + is_prime(n);
+        n = n + 1;
+    }
+    return count;
+}

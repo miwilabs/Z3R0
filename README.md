@@ -14,11 +14,13 @@ linker. From a fresh checkout run
 
 ```powershell
 cargo build --offline --locked
+.\target\debug\z0boot.exe --help
+.\target\debug\z0boot.exe --check examples/hello.z0
 .\target\debug\z0boot.exe examples/hello.z0 target/hello.exe
 .\target\hello.exe
 ```
 
-Expected output is `Hello, Z3R0!`. The bootstrap refuses to replace existing
+The program prints `Hello, Z3R0!`. The bootstrap refuses to replace existing
 files. Pick a fresh output name when repeating the commands.
 
 ## Compile the compiler

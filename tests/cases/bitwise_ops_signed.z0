@@ -1,0 +1,1 @@
+fn main() -> i64 { let x: i64 = 29; let y: i64 = 14; let neg: i64 = -5; let mask: i64 = 15; let all1: i64 = -1; let a: i64 = x & y; let b: i64 = x | y; let c: i64 = x ^ y; let d: i64 = neg & mask; let e: i64 = neg | 4; let f: i64 = neg ^ all1; return a + b * 2 + c * 3 + d * 5 + e + f * 7; }

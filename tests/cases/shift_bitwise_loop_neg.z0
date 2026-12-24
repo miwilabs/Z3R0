@@ -1,0 +1,1 @@
+fn main() -> i64 { let mut k: i64 = 0; let mut acc: i64 = 5; while k < 6 { let bit: i64 = (42 >> k) & 1; if bit == 1 { acc = acc | (1 << k); } else { acc = acc ^ (1 << k); } k = k + 1; } let neg: i64 = (acc - 101) >> 1; return neg; }

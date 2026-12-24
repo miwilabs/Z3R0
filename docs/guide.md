@@ -46,3 +46,33 @@ output name. The result should be 21.
 
 Use short ASCII paths and small sources for the self-hosted compiler. Use the
 Rust bootstrap first for diagnostics. The two parsers have separate implementations.
+
+## Five more programs
+
+Each example is a complete program. Try changing one input, predicting
+the result and recompiling to a new file.
+
+| Example | Main idea | Expected output |
+| --- | --- | --- |
+| [Iterative Fibonacci](../examples/fibonacci_iter.z0) | Track two numbers in a loop | 55 |
+| [Greatest common divisor](../examples/gcd_subtraction.z0) | Repeated subtraction on positive inputs | 15 |
+| [Nested branches](../examples/nested_classify.z0) | Choose one of four scores | 49 |
+| [Integer square roots](../examples/integer_sqrt.z0) | Stop just before the square exceeds the input | 25 |
+| [Count primes](../examples/count_primes.z0) | Use a helper to test small divisors | 10 |
+
+## Diagnose a broken program
+
+Run the following from the repository root. The check compiles in memory
+without creating an executable.
+
+```powershell
+.\target\debug\z0boot.exe --check examples/count_primes.z0
+```
+
+If the bootstrap reports a location such as `sample.z0:3:7`, start at line
+3, column 7 and check the preceding line for a missing semicolon. For an
+entry point error, define exactly one `fn main() -> i64` with no parameters.
+Use `--version` to identify the bootstrap in a bug report.
+
+A successful check means the bootstrap could generate code. It cannot
+guarantee that a program terminates or uses memory correctly.

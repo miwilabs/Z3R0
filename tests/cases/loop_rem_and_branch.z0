@@ -1,0 +1,1 @@
+fn main() -> i64 { let mut i: i64 = -7; let mut acc: i64 = 0; while i <= 7 { let r: i64 = i % 3; if r == 0 { acc = acc + i * 2; } else { if r < 0 { acc = acc - r; } else { acc = acc + r * 3; } } i = i + 1; } return acc; }

@@ -2339,6 +2339,14 @@ fn put_u64(buf: &mut [u8], off: usize, v: u64) {
 /// Compile extended Systems `.z0` source (arrays, heap, strings, structs, Win32 syscalls) to a standalone Win64 `PE64` `.exe`!
 pub fn compile_z0_sys_to_pe64(src: &str) -> Result<Vec<u8>, String> {
     let prog = parse_z0_sys(src).map_err(|(s, m)| format!("{}:{}: {m}", s.line, s.col))?;
+    let entry = prog
+        .functions
+        .iter()
+        .find(|f| f.name == "main")
+        .ok_or("missing entry point: fn main() -> i64")?;
+    if !entry.params.is_empty() || entry.ret_ty != SysType::I64 {
+        return Err("expected fn main() -> i64".into());
+    }
     let layouts = typecheck_z0_sys(&prog)?;
     let mut cg = SysCodegen::new(layouts);
     cg.emit_startup_and_runtime();

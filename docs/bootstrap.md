@@ -9,8 +9,8 @@ The integration test builds three stages from the same `compiler/z0c.z0`.
 | 2 | Stage 1 | Rebuilt compiler |
 | 3 | Stage 2 | Rebuilt compiler |
 
-The test compares all three files byte for byte, then builds and runs six
-examples through both the bootstrap and stage 3. It checks stdout and exit
+The test compares all three files byte for byte, then builds and runs the
+examples and conformance cases through both the bootstrap and stage 3. It checks stdout and exit
 status. Separate tests exercise malformed programs in the Rust frontend and
 output overwrite protection in z0boot.
 
@@ -30,6 +30,6 @@ the Windows integration test.
 
 The self-host rejects source at 262,140 bytes or larger. Its token table has
 32,768 entries including the end marker. Capacity errors exit with code 4.
-Selected syntax errors exit with code 5. Tests check both limits, a missing
-brace, an unresolved function and a stray top-level return. These checks do
+Selected syntax errors exit with code 5. Tests cover both limits, invalid entry signatures, duplicate functions,
+unknown names, broken expressions, missing delimiters and stray input. These checks do
 not establish memory safety. Use trusted input only.

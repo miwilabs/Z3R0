@@ -1,0 +1,2 @@
+fn rec(n: i64) -> i64 { if n < 2 { return n * 2 + 1; } let a: i64 = rec(n - 1); let b: i64 = rec(n - 2); return a * 2 + b + 1; }
+fn main() -> i64 { return rec(6); }

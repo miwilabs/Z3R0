@@ -1,0 +1,26 @@
+fn score_bucket(x: i64) -> i64 {
+    let mut out: i64 = 0;
+    if x < 5 {
+        if x < 2 {
+            out = 1;
+        } else {
+            out = 3;
+        }
+    } else {
+        if x < 8 {
+            out = 6;
+        } else {
+            out = 10;
+        }
+    }
+    return out;
+}
+fn main() -> i64 {
+    let mut i: i64 = 0;
+    let mut total: i64 = 0;
+    while i < 10 {
+        total = total + score_bucket(i);
+        i = i + 1;
+    }
+    return total;
+}

@@ -1,0 +1,15 @@
+fn gcd(a0: i64, b0: i64) -> i64 {
+    let mut a: i64 = a0;
+    let mut b: i64 = b0;
+    while a != b {
+        if b < a {
+            a = a - b;
+        } else {
+            b = b - a;
+        }
+    }
+    return a;
+}
+fn main() -> i64 {
+    return gcd(84, 30) + gcd(45, 27);
+}

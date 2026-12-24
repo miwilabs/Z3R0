@@ -1,0 +1,1 @@
+fn main() -> i64 { let p: i64 = 5; let n: i64 = -17; let s: i64 = 2; let m16: i64 = -16; let m1: i64 = -1; let a: i64 = p << 3; let b: i64 = p << s; let c: i64 = 45 >> s; let d: i64 = n >> s; let e: i64 = m16 >> 2; let f: i64 = m1 >> 5; return a + b + c + d * 10 + e * 3 + f; }
