@@ -1,0 +1,5 @@
+fn main() -> i64 {
+    win_print_str("Hello, Z3R0!\n", 13);
+    win_exit(0);
+    return 0;
+}

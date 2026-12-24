@@ -1,0 +1,10 @@
+fn twice(n: i64) -> i64 {
+    return n + n;
+}
+fn combine(a: i64, b: i64) -> i64 {
+    return twice(a) + b;
+}
+fn main() -> i64 {
+    let r: i64 = combine(6, 5);
+    return r + twice(3);
+}

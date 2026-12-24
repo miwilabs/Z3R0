@@ -1,0 +1,11 @@
+[package]
+name = "z3r0"
+version = "0.0.1"
+edition = "2021"
+license = "MIT"
+publish = false
+description = "Z3R0 bootstrap compiler for Windows x64"
+
+[[bin]]
+name = "z0boot"
+path = "src/main.rs"

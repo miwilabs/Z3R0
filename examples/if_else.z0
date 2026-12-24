@@ -1,0 +1,15 @@
+fn main() -> i64 {
+    let x: i64 = 7;
+    let mut out: i64 = 0;
+    if x < 5 {
+        out = 10;
+    } else {
+        out = 20;
+    }
+    if 3 < x {
+        out = out + 9;
+    } else {
+        out = out + 1;
+    }
+    return out;
+}
