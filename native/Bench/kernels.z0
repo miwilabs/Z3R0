@@ -1,0 +1,39 @@
+tier kernel
+cap net.none
+
+// Both buffers have n bytes. src and dst do not overlap.
+export fn byte_sum(src:*u8,dst:*u8,n:i64) -> i64 {
+ let mut total:i64=0
+ let mut i:i64=0
+ while i<n {
+  total+=src[i] as i64
+  i+=1
+ }
+ return total
+}
+
+export fn smooth(src:*u8,dst:*u8,n:i64) -> i64 {
+ let mut state:i64=0
+ let mut i:i64=0
+ while i<n {
+  let x:i64=src[i] as i64
+  state=(state*7+x)/8
+  dst[i]=state as u8
+  i+=1
+ }
+ return n
+}
+
+export fn compact(src:*u8,dst:*u8,n:i64) -> i64 {
+ let mut i:i64=0
+ let mut k:i64=0
+ while i<n {
+  let mut x:i64=src[i] as i64
+  i+=1
+  if x<32 && x!=9 && x!=10 { continue }
+  if x>=97 && x<=122 { x-=32 }
+  dst[k]=x as u8
+  k+=1
+ }
+ return k
+}

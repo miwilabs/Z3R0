@@ -1,0 +1,3 @@
+*.rs -text
+*.z0 -text
+*.csv -text

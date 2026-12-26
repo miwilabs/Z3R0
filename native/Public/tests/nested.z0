@@ -1,0 +1,20 @@
+tier kernel
+cap net.none
+export fn forge(w:*i64,src:*u8,n:i64,dst:*u8) -> i64 {
+ let mut i:i64=0
+ let mut total:i64=0
+ while i<4 {
+  i+=1
+  let mut j:i64=0
+  while j<6 {
+   j+=1
+   if j==3 { continue }
+   if j==5 { break }
+   total+=j
+  }
+  if i==2 { continue }
+  total+=10
+ }
+ dst[0]=total as u8
+ return 1
+}

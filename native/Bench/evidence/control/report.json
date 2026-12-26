@@ -1,0 +1,80 @@
+{
+  "utc": "2026-12-26T13:04:57.5446696Z",
+  "cpu": "AMD Ryzen 7 1700X Eight-Core Processor",
+  "os": "10.0.26300.0",
+  "rustc": [
+    "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "binary: rustc",
+    "commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf",
+    "commit-date: 2026-11-25",
+    "host: x86_64-pc-windows-msvc",
+    "release: 1.100.1",
+    "LLVM version: 23.1.5"
+  ],
+  "rust_flags": "--edition=2021 --crate-type cdylib -C opt-level=3 -C target-cpu=native -C panic=abort -C link-arg=/NOENTRY -C link-arg=/NODEFAULTLIB -C link-arg=/NOIMPLIB -C link-arg=/DEBUG:NONE -o out/kernels-r.dll kernels.rs",
+  "z0c_sha256": "D69FC22A4EAC3B091BC7DB23301A18A52D44B9D9F7679B27FF0BBF322E04DCAD",
+  "files": [
+    {
+      "name": "kernels.z0",
+      "bytes": 673,
+      "sha256": "76C03420FDC5FAFF93C1453537C9C0E5228C3512CA1268613D69E0DD9CCE9A19"
+    },
+    {
+      "name": "kernels.rs",
+      "bytes": 1847,
+      "sha256": "242FC2851EAB91C510C654517DA1F667A870A464D367A9274157CE2BDD194B52"
+    },
+    {
+      "name": "harness.rs",
+      "bytes": 5583,
+      "sha256": "4A2345AE406B558AD8C859289FBC5261559560B8752BF6F2166835D12FD9D17C"
+    },
+    {
+      "name": "run.ps1",
+      "bytes": 4847,
+      "sha256": "762A40B0023B90ABC34BE9F217ECFF86D752078B450CEEB63B51EDDA41D96345"
+    },
+    {
+      "name": "kernels-z.dll",
+      "bytes": 3072,
+      "sha256": "7DD6C125971347C4E3CC2030ADAF03C72DBAC6A040B7919CAB64B44FA4C0240B"
+    },
+    {
+      "name": "kernels-r.dll",
+      "bytes": 3072,
+      "sha256": "186315B5683E825E48A7716B948F52F45EC978AF6715356370986C1639C8B366"
+    }
+  ],
+  "seeds": [
+    42,
+    137,
+    256
+  ],
+  "checks_passed": 73878,
+  "timing_rows": 144,
+  "build_median_ms": {
+    "Z3R0": 29.30515,
+    "Rust": 272.35945000000004,
+    "rust_time_over_z0": 9.293910797248948
+  },
+  "run_medians": [
+    {
+      "kernel": "byte_sum",
+      "z0_ns_per_byte": 0.02129673957824707,
+      "rust_ns_per_byte": 0.020807981491088867,
+      "rust_throughput_over_z0": 1.0234889716413635
+    },
+    {
+      "kernel": "smooth",
+      "z0_ns_per_byte": 11.153531074523926,
+      "rust_ns_per_byte": 1.7882823944091797,
+      "rust_throughput_over_z0": 6.237007706050183
+    },
+    {
+      "kernel": "compact",
+      "z0_ns_per_byte": 14.651024341583252,
+      "rust_ns_per_byte": 1.760876178741455,
+      "rust_throughput_over_z0": 8.320303561636416
+    }
+  ]
+}

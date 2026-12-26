@@ -1,0 +1,4 @@
+*.exe binary
+*.z0 -text
+*.ps1 text eol=crlf
+bootstrap/LICENSE-Apache-2.0 -text

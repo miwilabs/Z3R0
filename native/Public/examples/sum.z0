@@ -1,0 +1,19 @@
+tier kernel
+cap net.none
+fn count(p:*u8,n:i64) -> i64 {
+ let mut total:i64=0
+ let mut k:i64=0
+ while k<n {
+  total+=p[k] as i64
+  k+=1
+ }
+ return total
+}
+export fn forge(w:*i64,src:*u8,n:i64,dst:*u8) -> i64 {
+ let x:i64=count(src,n)
+ dst[0]=x as u8
+ dst[1]=(x>>8) as u8
+ dst[2]=(x>>16) as u8
+ dst[3]=(x>>24) as u8
+ return 4
+}

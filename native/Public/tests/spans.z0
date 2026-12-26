@@ -1,0 +1,34 @@
+tier kernel
+cap net.none
+// Keep both loop postconditions observable, including a nonzero running sum.
+fn scan(input:*u8,limit:i64,start:i64) -> i64 {
+ let mut cursor:i64=start
+ let mut amount:i64=17
+ while cursor<limit {
+  amount+=input[cursor] as i64
+  cursor+=1
+ }
+ return amount*1024+cursor
+}
+fn write32(dst:*u8,x:i64) -> i64 {
+ dst[0]=x as u8
+ dst[1]=(x>>8) as u8
+ dst[2]=(x>>16) as u8
+ dst[3]=(x>>24) as u8
+ return 4
+}
+export fn forge(w:*i64,src:*u8,n:i64,dst:*u8) -> i64 {
+ if n<276 { return -1 }
+ let mut offset:i64=0
+ let mut out:i64=0
+ while offset<16 {
+  let mut length:i64=0-1
+  while length<=261 {
+   out+=write32(dst+out,scan(src+offset,length,0))
+   out+=write32(dst+out,scan(src+offset,length,1))
+   length+=1
+  }
+  offset+=1
+ }
+ return out
+}

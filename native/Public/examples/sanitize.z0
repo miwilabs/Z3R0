@@ -1,0 +1,16 @@
+tier kernel
+cap net.none
+// Drop ASCII control bytes, keep tab and newline, uppercase a..z.
+export fn forge(work:*i64,src:*u8,n:i64,dst:*u8) -> i64 {
+ let mut i:i64=0
+ let mut output:i64=0
+ while i<n {
+  let mut c:i64=src[i] as i64
+  i+=1
+  if c<32 && c!=9 && c!=10 { continue }
+  if c>=97 && c<=122 { c-=32 }
+  dst[output]=c as u8
+  output+=1
+ }
+ return output
+}

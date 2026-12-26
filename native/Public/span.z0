@@ -1,0 +1,77 @@
+// Optional Win64 SSE2 reduction. The pattern consumes no tokens and emits
+// only a prefix. The original scalar loop is always compiled for the tail.
+// Inputs must denote readable bytes disjoint from local scalar storage.
+fn spanPrefix(w:*i64) -> i64 {
+ let k:i64=w[0]
+ let tokbase:i64=10000+k
+ // while index < limit { sum += buffer[index] as i64 index += 1 }
+ let index:i64=w[tokbase]
+ let limit:i64=w[tokbase+2]
+ let sum:i64=w[tokbase+4]
+ let buffer:i64=w[tokbase+6]
+ if index<100000 || limit<100000 || sum<100000 || buffer<100000 { return 0 }
+ if index==limit || index==sum || sum==limit { return 0 }
+ if w[tokbase+1]!=60 || w[tokbase+3]!=123 || w[tokbase+5]!=15659 { return 0 }
+ if w[tokbase+7]!=91 || w[tokbase+8]!=index || w[tokbase+9]!=93 { return 0 }
+ if w[tokbase+10]!=112822 || w[tokbase+11]!=1909031 { return 0 }
+ if w[tokbase+12]!=index || w[tokbase+13]!=15659 || w[tokbase+14]!=1 { return 0 }
+ if w[80000+k+14]!=1 || w[tokbase+15]!=125 { return 0 }
+ let a:i64=local(w,index)
+ let b:i64=local(w,limit)
+ let c:i64=local(w,sum)
+ let d:i64=local(w,buffer)
+ if w[400+a]!=1 || w[400+b]!=1 || w[400+c]!=1 || w[400+d]!=15 { return 0 }
+ if d>w[2200+w[4]-1] { return 0 }
+ // RAX=index. Any nonzero start stays scalar.
+ localMove(w,a,0x8b)
+ put(w,0xc08548,3)
+ put(w,0x850f,2)
+ let nonzero:i64=w[1]
+ put(w,0,4)
+ // RDX=limit. Signed limit less than 64 stays scalar, including negatives.
+ put(w,0x958b48,3)
+ put(w,w[700+b],4)
+ put(w,0x40fa8348,4)
+ put(w,0x8c0f,2)
+ let small:i64=w[1]
+ put(w,0,4)
+ // RCX=source, RDX=floor(limit/64)*64
+ put(w,0x8d8b48,3)
+ put(w,w[700+d],4)
+ put(w,0xc0e28348,4)
+ // XMM5 zero, XMM4 and XMM3 two independent pairs of unsigned sums.
+ put(w,0xedef0f66,4)
+ put(w,0xe4ef0f66,4)
+ put(w,0xdbef0f66,4)
+ let loopHead:i64=w[1]
+ let mut offset:i64=0
+ while offset<64 {
+  // Two unaligned sixteen-byte loads. PSADBW against zero converts each
+  // half into a sum of eight bytes. PADDQ accumulates without narrow wrap.
+  put(w,0x01446f0ff3,5)
+  put(w,offset,1)
+  put(w,0x014c6f0ff3,5)
+  put(w,offset+16,1)
+  put(w,0xc5f60f66,4)
+  put(w,0xcdf60f66,4)
+  put(w,0xe0d40f66,4)
+  put(w,0xd9d40f66,4)
+  offset+=32
+ }
+ put(w,0x40c08348,4)
+ put(w,0xd03948,3)
+ put(w,0x8c0f,2)
+ put(w,loopHead-w[1]-4,4)
+ localMove(w,a,0x89)
+ // Fold the four 64-bit lanes, adding to the existing accumulator.
+ put(w,0xe3d40f66,4)
+ put(w,0xc46f0f66,4)
+ put(w,0x08dc730f66,5)
+ put(w,0xc4d40f66,4)
+ put(w,0xc07e0f4866,5)
+ put(w,0x850148,3)
+ put(w,w[700+c],4)
+ jump(w,nonzero)
+ jump(w,small)
+ return 1
+}
