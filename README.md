@@ -15,26 +15,45 @@ Save one line as `first.z0`.
 print "Hello world"
 ```
 
-Now try a cheer. Change the number to decide how many times to cheer.
+Now give a player five points for each star. What happens if you change 3 to 6?
 
 ```text
-print "Hello world"
+stars = 3
+print stars * 5
+```
+
+Use a function to keep score across rounds. This program prints 15 and
+then `You win!`. Change the number of rounds to find the other ending.
+
+```text
+function addStar(score)
+    return score + 5
+end
+
+points = 0
 repeat 3 times
-    print "Go!"
+    points = addStar(points)
+end
+print points
+if points >= 15 then
+    print "You win!"
+else
+    print "Try again!"
 end
 ```
 
 On Windows x64 with stable Rust and a working linker, run the
-[included example](examples/first.z0) from a fresh checkout in PowerShell.
+[scoring game](examples/score.z0) from a fresh checkout in PowerShell.
 
 ```powershell
 cargo build --locked --offline
-.\target\debug\z0boot.exe examples/first.z0 target/first.exe
-.\target\first.exe
+.\target\debug\z0boot.exe examples/score.z0 target/score.exe
+.\target\score.exe
 ```
 
-After editing, use a new output name. Both the bootstrap and self-hosted
-compiler support these scripts for Windows executables.
+The game prints `Mia`, `34` and `Level up!`. After editing, use a new output name.
+Both compilers lower short scripts to the regular Windows x64 code generator.
+You can keep using existing typed programs as written.
 [How scripts work](docs/guide.md#short-scripts) · [Try it online](https://z3r0.miwilabs.ch/#play)
 
 ## Standalone native edition

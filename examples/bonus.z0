@@ -1,0 +1,15 @@
+function double(n)
+    return n * 2
+end
+
+points = 3
+repeat 4 times
+    points = double(points)
+end
+
+if points >= 40 then
+    points = points + 5
+else
+    points = 0
+end
+print points

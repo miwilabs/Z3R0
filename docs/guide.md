@@ -2,7 +2,57 @@
 
 ## Short scripts
 
-Start a file with `print` or `repeat`. You can put a comment after `//`.
+[Open the playground](https://z3r0.miwilabs.ch/#play), choose a lesson
+and press **Run**. **Save .z0** downloads your code. Each example below is
+a complete program. Indentation helps you read it and `//` starts a comment.
+
+### Give a value a name
+
+```text
+player = "Mia"
+stars = 3
+stars = stars + 1
+print player
+print stars * 5
+```
+
+The first `=` creates a variable. The next one changes its value.
+Mia now has four stars, so this prints `Mia` and `20` on separate lines.
+You can write `let stars = 3` too. Keep text in double quotes and use
+a different name when you switch between text and numbers.
+
+### Do the math
+
+```text
+print 2 + 3 * 4
+print (2 + 3) * 4
+print 7 / 2
+print 7 % 2
+```
+
+You get 14, 20, 3 and 1. Parentheses go first. Use `+` to add,
+`-` to subtract and `*` to multiply. Division keeps the whole part
+and `%` gives the remainder. Use a nonzero divisor. If you calculate
+the divisor, check it before dividing.
+
+### Choose an ending
+
+```text
+player = "Mia"
+score = 9
+if player is "Mia" and score >= 10 then
+    print "You win!"
+else
+    print "Try again!"
+end
+```
+
+Change 9 to 10 to win. `is` and `==` compare two values, and `!=`
+checks whether they differ. Use `<`, `<=`, `>` and `>=` for numbers.
+Combine tests with `and`, `or` and `not`. A true test gives 1 and a false
+one gives 0. Leave out `else` if you only need the first action.
+
+### Repeat an action
 
 ```text
 repeat 2 times
@@ -13,11 +63,56 @@ print "Who is there?"
 
 This prints “Knock!” twice and then “Who is there?”.
 
-* `print` takes double-quoted text and adds a newline. The compiler counts the UTF-8 bytes.
-* Close each `repeat` with `end`. Use whole numbers from 0 to 10000 and nest at most eight levels. Keep counts small since nested loops multiply.
-* Spaces or newlines separate the words. Indentation is optional. Leave out semicolons.
-* Scripts are complete programs. For variables, arithmetic and functions use the regular syntax below. Existing functions named `print` or `repeat` still work.
-* Both Windows executable compilers translate scripts to calls and loops before code generation. There is no interpreter in the executable. The separate standalone kernel edition, DLL and PTX modes are unchanged.
+You can also use `repeat stars times` after giving `stars` a value.
+The program checks the count once. Use `while` to check a rule each time.
+
+```text
+lives = 3
+while lives > 0 do
+    print lives
+    lives = lives - 1
+end
+```
+
+This counts down from 3 to 1. A new name inside a loop or branch lives
+until the block ends. Create it before the block if you need it later.
+
+### Make a function
+
+```text
+function double(n)
+    return n * 2
+end
+
+function cheer(text name, count)
+    repeat count times
+        print name
+    end
+end
+
+cheer("Mia", double(2))
+```
+
+This prints Mia four times. Put functions at the top of the file,
+before you call them. Pass up to six inputs in parentheses. Inputs are
+numbers unless you write `text` before a name. A function can print,
+call another function or return a number. Without `return` it gives 0.
+
+Put it all together in [the scoring game](../examples/score.z0).
+For a second challenge, predict the last number in [bonus.z0](../examples/bonus.z0).
+
+### How the same file runs
+
+* The browser uses the [bootstrap parser and a bounded evaluator](../playground/preview.rs).
+  It accepts up to 4,096 UTF-8 bytes, limits steps and nesting and stops at 8,192 output bytes.
+* Both Windows x64 compilers turn scripts into ordinary native code. The executable
+  has no interpreter or browser limits. Literal repeat counts range from 0 to
+  10,000 and you can nest up to eight repeats. Choose a stopping rule for every loop.
+* Math uses signed 64-bit whole numbers. Addition, subtraction and multiplication
+  wrap on overflow. Division truncates toward zero. A computed zero divisor or
+  dividing the smallest integer by -1 stops a native program.
+* Use one syntax per file. The typed form below works as before. The separate
+  standalone kernel edition, DLL and PTX modes keep their existing syntax.
 
 ## Functions and numbers
 

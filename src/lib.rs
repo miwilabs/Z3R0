@@ -930,9 +930,9 @@ pub fn typecheck_z0_sys(prog: &SysProgram) -> Result<HashMap<String, StructLayou
     fn builtin_arity(name: &str) -> Option<usize> {
         match name {
             "rdtsc_now" => Some(0),
-            "mem_alloc" | "load8" | "load32" | "load64" | "win_exit" | "f64_sqrt" | "f64_load"
-            | "i64_to_f64" | "f64_to_i64" | "f64_to_f32_bits" | "f32_bits_to_f64" | "fn_addr"
-            | "win_close_handle" => Some(1),
+            "$number" | "mem_alloc" | "load8" | "load32" | "load64" | "win_exit" | "f64_sqrt"
+            | "f64_load" | "i64_to_f64" | "f64_to_i64" | "f64_to_f32_bits" | "f32_bits_to_f64"
+            | "fn_addr" | "win_close_handle" => Some(1),
             "store8" | "store32" | "store64" | "win_print_str" | "win_get_arg" | "f64_add"
             | "f64_sub" | "f64_mul" | "f64_div" | "f64_store" | "win_create_thread"
             | "win_wait_object" => Some(2),
@@ -1331,21 +1331,8 @@ impl SysCodegen {
         self.emit_reloc(RelocKind::BssOff, bss_off);
     }
 
-    /// Emit `_start` + runtime helpers (`mem_alloc`, `win_print_str`, `win_read_file`, `win_write_file`, `win_get_arg`, `win_exit`).
-    fn emit_startup_and_runtime(&mut self) {
-        // _start at offset 0:
-        // RSP % 16 == 8 -> sub rsp, 0x108 => RSP % 16 == 0
-        self.emit(&[0x48, 0x81, 0xEC]);
-        self.emit_i32(0x108);
-
-        // Initialize linear .bss arena bump pointer at [bss + 0] = &bss[64]
-        self.emit_lea_bss_rax(64);
-        self.emit_mov_bss_from_rax(0);
-
-        // Call z0fn_main()
-        let main_lbl = self.fn_label("main");
-        self.emit_call_lbl(main_lbl);
-
+    // Both process exit and intermediate script prints use the same formatter.
+    fn emit_integer_line(&mut self) {
         // Format signed i64 in RAX into [rsp + 0x40] and write to stdout
         let l_nonneg = self.new_label();
         let l_div = self.new_label();
@@ -1396,6 +1383,37 @@ impl SysCodegen {
         ]);
         let print_lbl = self.fn_label("__rt_win_print_str");
         self.emit_call_lbl(print_lbl);
+    }
+
+    fn emit_number_printer(&mut self) {
+        // Preserve RDI. The formatter uses [rsp+0x40 .. rsp+0x80).
+        let label = self.fn_label("$number");
+        self.bind(label);
+        self.emit(&[0x57, 0x48, 0x81, 0xEC]);
+        self.emit_i32(0x90);
+        self.emit(&[0x48, 0x89, 0xC8]); // mov rax, rcx
+        self.emit_integer_line();
+        self.emit(&[0x48, 0x81, 0xC4]);
+        self.emit_i32(0x90);
+        self.emit(&[0x5F, 0xC3]);
+    }
+
+    /// Emit `_start` + runtime helpers (`mem_alloc`, `win_print_str`, `win_read_file`, `win_write_file`, `win_get_arg`, `win_exit`).
+    fn emit_startup_and_runtime(&mut self) {
+        // _start at offset 0:
+        // RSP % 16 == 8 -> sub rsp, 0x108 => RSP % 16 == 0
+        self.emit(&[0x48, 0x81, 0xEC]);
+        self.emit_i32(0x108);
+
+        // Initialize linear .bss arena bump pointer at [bss + 0] = &bss[64]
+        self.emit_lea_bss_rax(64);
+        self.emit_mov_bss_from_rax(0);
+
+        // Call z0fn_main()
+        let main_lbl = self.fn_label("main");
+        self.emit_call_lbl(main_lbl);
+
+        self.emit_integer_line();
 
         // ExitProcess(0)
         self.emit(&[0x31, 0xC9]);
@@ -2353,6 +2371,9 @@ pub fn compile_z0_sys_to_pe64(src: &str) -> Result<Vec<u8>, String> {
     cg.emit_startup_and_runtime();
     for f in &prog.functions {
         cg.emit_function(f)?;
+    }
+    if cg.fn_labels.contains_key("$number") {
+        cg.emit_number_printer();
     }
     cg.build_pe64()
 }

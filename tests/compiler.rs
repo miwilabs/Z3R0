@@ -1,3 +1,6 @@
+#[path = "../playground/preview.rs"]
+mod playground;
+
 #[test]
 fn invalid_programs_are_rejected() {
     for source in [
@@ -133,32 +136,105 @@ fn bootstrap_and_examples() {
         win_exit(0); return 0;
     }"#;
     let reference = z3r0::compile_z0_sys_to_pe64(classic).unwrap();
-    for tool in [env!("CARGO_BIN_EXE_z0boot"), compiler.as_str()] {
-        for (i,(source,want)) in [
-            (include_str!("../examples/first.z0"),"Hello world\nGo!\nGo!\nGo!\n"),
-            ("// words\r\nprint \"Grüezi 🌍\"\r\nprint \"\"","Grüezi 🌍\n\n"),
-            (r#"print "a\"b\\c""#,"a\"b\\c\n"),
-            ("repeat 0 times print \"no\" end repeat 2 times repeat 2 times print \"x\" end end","x\nx\nx\nx\n"),
-            ("repeat 2 times repeat 1 times print \"x\" end end repeat 1 times repeat 1 times print \"y\" end end","x\nx\ny\n"),
-            ("fn print() -> i64 { return 8; } fn main() -> i64 { return print(); }","8\n"),
-            ("print \"Hello world\"","Hello world\n")
-        ].iter().enumerate(){
-            let input=format!("{dir}/easy.z0");
-            let output=format!("{dir}/easy-{i}-{}.exe",if tool==compiler {"self"}else{"boot"});
-            fs::write(&input,source).unwrap();
-            let build=Command::new(tool).args([&input,&output]).output().unwrap();
-            assert!(build.status.success(),"{source}: {build:?}");
-            if i==0 {assert!(fs::read(&output).unwrap()==reference);}
-            let result=Command::new(output).output().unwrap();
-            assert!(result.status.success());
-            assert_eq!(result.stdout,want.as_bytes(),"{source}");
+    // The final numeric print uses the existing startup formatter.
+    let hand_written = r#"fn double(n:i64) -> i64 { return n*2; }
+        fn main() -> i64 {
+            let mut points:i64=3;
+            let mut counter:i64=4;
+            while counter>0 { counter=counter-1; points=double(points); }
+            if points>=40 { points=points+5; } else { points=0; }
+            return points;
+        }"#;
+    let native = z3r0::compile_z0_sys_to_pe64(hand_written).unwrap();
+    let scripts = [
+        (include_str!("../examples/first.z0"), "Hello world\nGo!\nGo!\nGo!\n"),
+        (include_str!("../examples/bonus.z0"), "53\n"),
+        (include_str!("../examples/score.z0"), "Mia\n34\nLevel up!\n"),
+        ("// words\r\nprint \"Grüezi 🌍\"\r\nprint \"\"","Grüezi 🌍\n\n"),
+        (r#"print "a\"b\\c""#,"a\"b\\c\n"),
+        ("repeat 0 times print \"no\" end repeat 2 times repeat 2 times print \"x\" end end","x\nx\nx\nx\n"),
+        ("repeat 2 times repeat 1 times print \"x\" end end repeat 1 times repeat 1 times print \"y\" end end","x\nx\ny\n"),
+        ("fn print() -> i64 { return 8; } fn main() -> i64 { return print(); }","8\n"),
+        ("print \"Hello world\"","Hello world\n"),
+        ("print 3", "3\n"),
+        ("stars = 3\nprint stars * 5", "15\n"),
+        ("coins = 8 bonus = 4 print (coins + bonus) / 2", "6\n"),
+        ("score = 9 if score >= 10 then print \"You win!\" else print \"Try again!\" end", "Try again!\n"),
+        ("lives = 3 repeat 3 times print lives lives = lives - 1 end print \"Game over!\"", "3\n2\n1\nGame over!\n"),
+        ("function double(n) return n * 2 end print double(4) print double(9)", "8\n18\n"),
+        ("let x=2 x=x+3 print (x+4)*2 print 8-6/2 print -7%3", "18\n5\n-1\n"),
+        ("print -9223372036854775807-1 print 0 print 9223372036854775807+1", "-9223372036854775808\n0\n-9223372036854775808\n"),
+        ("if false then print 1 else print 2 end if 2 is 2 print 3 end", "2\n3\n"),
+        ("n=0 while n<4 do n=n+1 if n%2==0 print n end end", "2\n4\n"),
+        ("a=2 b=3 repeat a times repeat b times a=a+1 end end print a", "8\n"),
+        ("n=0 if n!=0 and 20/n>0 print 0 else print 1 end print not false or false", "1\n1\n"),
+        ("function inc(n) n=n+1 return n end n=4 print inc(inc(n)) print n", "6\n4\n"),
+        ("function fact(n) if n<=1 then return 1 end return n*fact(n-1) end print fact(6)", "720\n"),
+        ("function say(text word, n) repeat n times print word end end say(\"Hi\",2)", "Hi\nHi\n"),
+        ("function seven() return 7 end function add(a,b) return a+b end print add(seven(),3)", "10\n"),
+        ("function six(a,b,c,d,e,f) return a+b+c+d+e+f end print six(1,2,3,4,5,6)", "21\n"),
+        ("name=\"Mia\" other=name name=\"Grüezi 🌍\" print name print other if name != other print 2 end", "Grüezi 🌍\nMia\n2\n"),
+        ("answer=\"yes\" if answer is \"yes\" and true then print \"OK\" else print \"no\" end","OK\n"),
+        ("function win_exit(x) return x+2 end print win_exit(3)", "5\n"),
+        ("function main(x) return x end print main(5)", "5\n"),
+        ("print 3 << 2 print 7 & 2 print true and not false", "12\n2\n1\n"),
+    ];
+    let invalid = [
+        "print", "print 3 +", "print \"Hi", "repeat 2 print \"x\" end", "repeat 3 times",
+        "repeat -1 times end", "repeat 10001 times end", "print \"x\" end",
+        "print \"x\" win_exit(1);", "win_exit(1)", "print load64(1)",
+        "repeat 1 times repeat 1 times repeat 1 times repeat 1 times repeat 1 times repeat 1 times repeat 1 times repeat 1 times repeat 1 times end end end end end end end end end",
+        "print unknown", "x = x+1", "if 1 print 2", "else print 2 end", "print 1/0",
+        "let struct=1 print struct", "function sizeof(x) return x end print sizeof(1)",
+        "if true inside=2 end print inside", "while 0 print 1", "let x=2 x=\"abc\"",
+        "function f(n) return n end print f()", "function f(x,x) return 1 end",
+        "function f() return 1 end function f() return 2 end", "return 1",
+        "function f(n) return n end print f(\"invalid\")", "function f(text n) print n end f(12)",
+        "function f() return x end x=5 print f()", "print \"Hi\" + 1",
+    ];
+    for (source, want) in scripts {
+        if !source.starts_with("fn ") {
+            assert_eq!(playground::preview(source).unwrap(), want, "{source}");
         }
-        for bad in ["print","print 3","print \"Hi","repeat 2 print \"x\" end","repeat 3 times","repeat -1 times end","repeat 10001 times end","print \"x\" end","print \"x\" win_exit(1);","repeat 1 times repeat 1 times repeat 1 times repeat 1 times repeat 1 times repeat 1 times repeat 1 times repeat 1 times repeat 1 times end end end end end end end end end"]{
-            let input=format!("{dir}/bad.z0");
-            let output=format!("{dir}/invalid.exe");
-            fs::write(&input,bad).unwrap();
-            let result=Command::new(tool).args([&input,&output]).output().unwrap();
-            assert!(!result.status.success()&&!std::path::Path::new(&output).exists(),"{bad}");
+    }
+    for source in invalid {
+        assert!(playground::preview(source).is_err(), "{source}");
+    }
+    for (id, tool) in [env!("CARGO_BIN_EXE_z0boot"), compiler.as_str()]
+        .iter()
+        .enumerate()
+    {
+        let input = format!("{dir}/easy.z0");
+        for (i, (source, want)) in scripts.iter().enumerate() {
+            let output = format!("{dir}/easy-{i}-{id}.exe");
+            fs::write(&input, source).unwrap();
+            let build = Command::new(tool).args([&input, &output]).output().unwrap();
+            assert!(build.status.success(), "{source}: {build:?}");
+            let bytes = fs::read(&output).unwrap();
+            if i == 0 {
+                assert!(bytes == reference);
+            }
+            if i == 1 {
+                assert!(bytes == native);
+            }
+            if id == 1 {
+                assert!(
+                    bytes == fs::read(format!("{dir}/easy-{i}-0.exe")).unwrap(),
+                    "different output for {source}"
+                );
+            }
+            let result = Command::new(output).output().unwrap();
+            assert!(result.status.success(), "{source}: {result:?}");
+            assert_eq!(result.stdout, want.as_bytes(), "{source}");
+        }
+        for bad in invalid {
+            let output = format!("{dir}/invalid.exe");
+            fs::write(&input, bad).unwrap();
+            let result = Command::new(tool).args([&input, &output]).output().unwrap();
+            assert!(
+                !result.status.success() && !std::path::Path::new(&output).exists(),
+                "{bad}"
+            );
         }
     }
 

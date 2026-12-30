@@ -1,0 +1,17 @@
+function bonus(points, stars)
+    return points + stars * 5
+end
+
+player = "Mia"
+score = 4
+repeat 3 times
+    score = bonus(score, 2)
+end
+
+print player
+print score
+if score >= 30 then
+    print "Level up!"
+else
+    print "Try again!"
+end

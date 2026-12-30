@@ -9,3 +9,8 @@ description = "Z3R0 bootstrap compiler for Windows x64"
 [[bin]]
 name = "z0boot"
 path = "src/main.rs"
+
+[[example]]
+name = "playground"
+path = "playground/preview.rs"
+crate-type = ["cdylib"]
