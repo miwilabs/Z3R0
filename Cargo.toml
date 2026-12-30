@@ -14,3 +14,12 @@ path = "src/main.rs"
 name = "playground"
 path = "playground/preview.rs"
 crate-type = ["cdylib"]
+
+[[example]]
+name = "conversation"
+path = "talk/web.rs"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "z0talk"
+path = "talk/cli.rs"

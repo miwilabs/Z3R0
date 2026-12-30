@@ -1,5 +1,8 @@
 # Z3R0 in ten minutes
 
+Want help writing a first draft? Try [Tell Z3R0](https://z3r0.miwilabs.ch/#talk)
+or [see what you can ask](talk.md).
+
 ## Short scripts
 
 [Open the playground](https://z3r0.miwilabs.ch/#play), choose a lesson

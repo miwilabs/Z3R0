@@ -7,6 +7,13 @@ source using only the standard library.
 **Original source preview · MIT**. Compile only trusted programs. The
 self-hosted compiler uses fixed-size buffers and has limited error handling.
 
+## Start with an idea
+
+Open [Tell Z3R0](https://z3r0.miwilabs.ch/#talk) and type “Count down from
+five to one and say Go!” Press **Write code**. Now try “Start at three
+instead.” Watch the first line change, then edit it yourself. The optional
+[writer](docs/talk.md) creates ordinary Z3R0 scripts on your device.
+
 ## Your first program
 
 Save one line as `first.z0`.
