@@ -1,0 +1,4 @@
+print "Hello world"
+repeat 3 times
+    print "Go!"
+end

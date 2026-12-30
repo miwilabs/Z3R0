@@ -1,5 +1,26 @@
 # Z3R0 in ten minutes
 
+## Short scripts
+
+Start a file with `print` or `repeat`. You can put a comment after `//`.
+
+```text
+repeat 2 times
+    print "Knock!"
+end
+print "Who is there?"
+```
+
+This prints “Knock!” twice and then “Who is there?”.
+
+* `print` takes double-quoted text and adds a newline. The compiler counts the UTF-8 bytes.
+* Close each `repeat` with `end`. Use whole numbers from 0 to 10000 and nest at most eight levels. Keep counts small since nested loops multiply.
+* Spaces or newlines separate the words. Indentation is optional. Leave out semicolons.
+* Scripts are complete programs. For variables, arithmetic and functions use the regular syntax below. Existing functions named `print` or `repeat` still work.
+* Both Windows executable compilers translate scripts to calls and loops before code generation. There is no interpreter in the executable. The separate standalone kernel edition, DLL and PTX modes are unchanged.
+
+## Functions and numbers
+
 Start with [the build instructions](../README.md). Save this as `sum.z0`.
 
 ```rust

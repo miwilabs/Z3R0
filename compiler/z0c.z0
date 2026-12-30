@@ -1865,6 +1865,95 @@ fn compile_ptx_from_tokens(st: i64) -> i64 {
     return p;
 }
 
+
+// Append fixed syntax through the normal lexer. Never re-lex user text.
+// The temporary output state owns its token tables, not the input cursor.
+fn script_part(out: i64, text: i64, size: i64) -> i64 {
+    st_set(out, 0, text);
+    st_set(out, 1, size);
+    lex_all(out);
+    st_set(out, 5, st_get(out, 5) - 1);
+    return 0;
+}
+
+fn script_word(st: i64, word: i64, size: i64) -> i64 {
+    if tk_k(st) != 1 { return 0; }
+    return bytes_eq(tk_v(st), tk_l(st), word, size);
+}
+
+fn lower_script(st: i64) -> i64 {
+    let out: i64 = mem_alloc(512);
+    st_set(out, 2, mem_alloc(262144));
+    st_set(out, 3, mem_alloc(262144));
+    st_set(out, 4, mem_alloc(262144));
+    st_set(out, 5, 0);
+    let mut depth: i64 = 0;
+    let mut declared: i64 = 0;
+    // At most 131072 decoded bytes plus one newline per string token.
+    let lines: i64 = mem_alloc(163840);
+    let mut used: i64 = 0;
+    let names: i64 = "abcdefgh";
+    script_part(out, "fn main() -> i64 {", 18);
+    while tk_k(st) != 0 {
+        if script_word(st, "print", 5) != 0 {
+            tk_adv(st);
+            if tk_k(st) != 3 { syntax_error(); }
+            let n: i64 = tk_l(st);
+            let line: i64 = lines + used;
+            used = used + n + 1;
+            if used > 163840 { limit_error(); }
+            copy_bytes(line, tk_v(st), n);
+            store8(line + n, 10);
+            script_part(out, "win_print_str(", 14);
+            push_tok(out, 3, line, n + 1);
+            push_tok(out, 53, 0, 0);
+            push_tok(out, 2, n + 1, 0);
+            script_part(out, ");", 2);
+        } else if script_word(st, "repeat", 6) != 0 {
+            tk_adv(st);
+            if tk_k(st) != 2 || tk_v(st) < 0 || tk_v(st) > 10000 || depth >= 8 { syntax_error(); }
+            let count: i64 = tk_v(st);
+            tk_adv(st);
+            if script_word(st, "times", 5) == 0 { syntax_error(); }
+            let name: i64 = names + depth;
+            if depth == declared {
+                script_part(out, "let mut", 7);
+                push_tok(out, 1, name, 1);
+                script_part(out, ":i64", 4);
+                declared = declared + 1;
+            } else {
+                push_tok(out, 1, name, 1);
+            }
+            push_tok(out, 49, 0, 0);
+            push_tok(out, 2, count, 0);
+            script_part(out, "; while", 7);
+            push_tok(out, 1, name, 1);
+            script_part(out, "> 0 {", 5);
+            push_tok(out, 1, name, 1);
+            push_tok(out, 49, 0, 0);
+            push_tok(out, 1, name, 1);
+            script_part(out, "- 1;", 4);
+            depth = depth + 1;
+        } else if script_word(st, "end", 3) != 0 && depth > 0 {
+            declared = depth;
+            depth = depth - 1;
+            push_tok(out, 57, 0, 0);
+        } else {
+            syntax_error();
+        }
+        tk_adv(st);
+    }
+    if depth != 0 { syntax_error(); }
+    script_part(out, "win_exit(0); return 0; }", 24);
+    push_tok(out, 0, 0, 0);
+    st_set(st, 2, st_get(out, 2));
+    st_set(st, 3, st_get(out, 3));
+    st_set(st, 4, st_get(out, 4));
+    st_set(st, 5, st_get(out, 5));
+    st_set(st, 6, 0);
+    return 0;
+}
+
 fn main() -> i64 {
     let arg1: i64 = mem_alloc(512);
     let in_path: i64 = mem_alloc(512);
@@ -1938,6 +2027,11 @@ fn main() -> i64 {
     st_set(st, 33, 0);
 
     lex_all(st);
+    if dll_mode == 0 && ptx_mode == 0 && tk_k(st) == 1 {
+        if script_word(st, "print", 5) != 0 || script_word(st, "repeat", 6) != 0 {
+            lower_script(st);
+        }
+    }
     let mut out_len: i64 = 0;
     if ptx_mode != 0 {
         out_len = compile_ptx_from_tokens(st);

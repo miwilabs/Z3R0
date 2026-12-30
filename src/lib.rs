@@ -1,3 +1,4 @@
+mod simple;
 use std::collections::HashMap;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SysSpan {
@@ -877,7 +878,7 @@ impl SysParser {
 }
 
 pub fn parse_z0_sys(src: &str) -> Result<SysProgram, (SysSpan, String)> {
-    let toks = lex_z0_sys(src)?;
+    let toks = simple::lower(lex_z0_sys(src)?)?;
     let mut p = SysParser::new(toks);
     p.parse_program()
 }

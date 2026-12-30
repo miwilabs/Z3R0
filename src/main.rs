@@ -6,7 +6,7 @@ Usage:
   z0boot --version              Print version
   z0boot --help                 Print this guide
 
-Example: z0boot examples/hello.z0 target/hello.exe";
+Example: z0boot examples/first.z0 target/first.exe";
 fn run() -> Result<(), String> {
     let args: Vec<_> = env::args_os().skip(1).collect();
     if args.len() == 1 && (args[0] == "--help" || args[0] == "-h") {

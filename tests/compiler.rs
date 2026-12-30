@@ -124,6 +124,44 @@ fn bootstrap_and_examples() {
             .as_bytes()
         );
     }
+
+    // Both front ends must produce precisely the original machine code.
+    let classic = r#"fn main() -> i64 {
+        win_print_str("Hello world\n",12);
+        let mut a:i64=3;
+        while a>0 { a=a-1; win_print_str("Go!\n",4); }
+        win_exit(0); return 0;
+    }"#;
+    let reference = z3r0::compile_z0_sys_to_pe64(classic).unwrap();
+    for tool in [env!("CARGO_BIN_EXE_z0boot"), compiler.as_str()] {
+        for (i,(source,want)) in [
+            (include_str!("../examples/first.z0"),"Hello world\nGo!\nGo!\nGo!\n"),
+            ("// words\r\nprint \"Grüezi 🌍\"\r\nprint \"\"","Grüezi 🌍\n\n"),
+            (r#"print "a\"b\\c""#,"a\"b\\c\n"),
+            ("repeat 0 times print \"no\" end repeat 2 times repeat 2 times print \"x\" end end","x\nx\nx\nx\n"),
+            ("repeat 2 times repeat 1 times print \"x\" end end repeat 1 times repeat 1 times print \"y\" end end","x\nx\ny\n"),
+            ("fn print() -> i64 { return 8; } fn main() -> i64 { return print(); }","8\n"),
+            ("print \"Hello world\"","Hello world\n")
+        ].iter().enumerate(){
+            let input=format!("{dir}/easy.z0");
+            let output=format!("{dir}/easy-{i}-{}.exe",if tool==compiler {"self"}else{"boot"});
+            fs::write(&input,source).unwrap();
+            let build=Command::new(tool).args([&input,&output]).output().unwrap();
+            assert!(build.status.success(),"{source}: {build:?}");
+            if i==0 {assert!(fs::read(&output).unwrap()==reference);}
+            let result=Command::new(output).output().unwrap();
+            assert!(result.status.success());
+            assert_eq!(result.stdout,want.as_bytes(),"{source}");
+        }
+        for bad in ["print","print 3","print \"Hi","repeat 2 print \"x\" end","repeat 3 times","repeat -1 times end","repeat 10001 times end","print \"x\" end","print \"x\" win_exit(1);","repeat 1 times repeat 1 times repeat 1 times repeat 1 times repeat 1 times repeat 1 times repeat 1 times repeat 1 times repeat 1 times end end end end end end end end end"]{
+            let input=format!("{dir}/bad.z0");
+            let output=format!("{dir}/invalid.exe");
+            fs::write(&input,bad).unwrap();
+            let result=Command::new(tool).args([&input,&output]).output().unwrap();
+            assert!(!result.status.success()&&!std::path::Path::new(&output).exists(),"{bad}");
+        }
+    }
+
     for (id, tool) in [env!("CARGO_BIN_EXE_z0boot"), compiler.as_str()]
         .iter()
         .enumerate()

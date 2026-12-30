@@ -7,6 +7,36 @@ source using only the standard library.
 **Original source preview · MIT**. Compile only trusted programs. The
 self-hosted compiler uses fixed-size buffers and has limited error handling.
 
+## Your first program
+
+Save one line as `first.z0`.
+
+```text
+print "Hello world"
+```
+
+Now try a cheer. Change the number to decide how many times to cheer.
+
+```text
+print "Hello world"
+repeat 3 times
+    print "Go!"
+end
+```
+
+On Windows x64 with stable Rust and a working linker, run the
+[included example](examples/first.z0) from a fresh checkout in PowerShell.
+
+```powershell
+cargo build --locked --offline
+.\target\debug\z0boot.exe examples/first.z0 target/first.exe
+.\target\first.exe
+```
+
+After editing, use a new output name. Both the bootstrap and self-hosted
+compiler support these scripts for Windows executables.
+[How scripts work](docs/guide.md#short-scripts) · [Try it online](https://z3r0.miwilabs.ch/#play)
+
 ## Standalone native edition
 
 [Build the Apache-2.0 native compiler](native/Public/README.md) from its pinned Windows x64 bootstrap without an external compiler or linker. This separate subset supports pointer-based programs, nested loops and an optional SSE2 pass. The two dialects have different entry points and are experimental. Use trusted inputs only.
