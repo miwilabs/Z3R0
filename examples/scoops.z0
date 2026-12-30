@@ -1,0 +1,2 @@
+scoops = 3
+print scoops * 1.25

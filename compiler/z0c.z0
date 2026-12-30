@@ -223,7 +223,7 @@ fn lex_all(st: i64) -> i64 {
             }
             if i < n && load8(src + i) == 39 { i = i + 1; }
             push_tok(st, 2, v, 0);
-        } else if is_digit(c) != 0 {
+        } else if is_digit(c) != 0 || (c==46 && i+1<n && is_digit(load8(src+i+1))) {
             let mut val: i64 = 0;
             if c == 48 && i + 1 < n && (load8(src + i + 1) == 120 || load8(src + i + 1) == 88) {
                 i = i + 2;
@@ -236,6 +236,7 @@ fn lex_all(st: i64) -> i64 {
                 }
                 push_tok(st, 2, val, 0);
             } else {
+                let start:i64=i;
                 while i < n && (is_digit(load8(src + i)) != 0 || load8(src + i) == 95) {
                     let ch: i64 = load8(src + i);
                     if ch != 95 {
@@ -243,7 +244,35 @@ fn lex_all(st: i64) -> i64 {
                     }
                     i = i + 1;
                 }
-                push_tok(st, 2, val, 0);
+                if i<n && load8(src+i)==46 {
+                    if i+1>=n || !is_digit(load8(src+i+1)) { syntax_error(); }
+                    // Decimal token 4 is accepted only by the script front end.
+                    // Recheck the integer part so a wrapped literal cannot look small.
+                    let mut j:i64=start;
+                    val=0;
+                    while j<i {
+                        let digit:i64=load8(src+j);
+                        if digit!=95 {
+                            val=val*10+digit-48;
+                            if val>9223372036 { syntax_error(); }
+                        }
+                        j=j+1;
+                    }
+                    i=i+1;
+                    j=0;
+                    while j<9 {
+                        let mut d:i64=0;
+                        if i<n && is_digit(load8(src+i)) {
+                            d=load8(src+i)-48;
+                            i=i+1;
+                        }
+                        val=val*10+d;
+                        if val<0 { syntax_error(); }
+                        j=j+1;
+                    }
+                    if i<n && (is_digit(load8(src+i)) || load8(src+i)==46 || load8(src+i)==95) { syntax_error(); }
+                    push_tok(st,4,val,0);
+                } else { push_tok(st, 2, val, 0); }
             }
         } else if is_alpha(c) != 0 {
             let start: i64 = i;
@@ -542,6 +571,99 @@ fn emit_integer_line(st: i64) -> i64 {
     emit3(st, 0x48, 0x29, 0xCA);
     emit_call(st, get_fn_lbl(st, "__rt_print", 10));
 
+    return 0;
+}
+
+// Decimal operations on scaled i64. Matches the bootstrap emitter.
+// Only decimal programs reference the arithmetic failure block (slot 35).
+fn emit_decimal(st:i64, name:i64, len:i64)->i64 {
+    let fail:i64=get_fn_lbl(st,"$derror",7);
+    st_set(st,35,1);
+    // mov rax,rcx
+    emit3(st,0x48,0x89,0xC8);
+    if bytes_eq(name,len,"$dadd",5) {
+        // add rax,rdx
+        emit3(st,0x48,0x01,0xD0);
+    } else if bytes_eq(name,len,"$dsub",5) {
+        // sub rax,rdx
+        emit3(st,0x48,0x29,0xD0);
+    } else if bytes_eq(name,len,"$dscale",7) {
+        // imul rax,rcx,1000000000
+        emit4(st,0x48,0x69,0xC1,0x00);
+        emit3(st,0xCA,0x9A,0x3B);
+    } else if bytes_eq(name,len,"$dmix",5) {
+        // imul rax,rdx (one whole factor)
+        emit4(st,0x48,0x0F,0xAF,0xC2);
+    } else if bytes_eq(name,len,"$drem",5) {
+        // check the divisor
+        emit4(st,0x48,0x89,0xD1,0x48);
+        emit2(st,0x85,0xC9);
+        emit2(st,0x0F,0x84); add_reloc(st,0,fail); // zero
+        // cqo / idiv rcx / mov rax,rdx
+        emit4(st,0x48,0x99,0x48,0xF7);
+        emit4(st,0xF9,0x48,0x89,0xD0);
+        return 0;
+    } else {
+        // save result sign in r9
+        emit4(st,0x49,0x89,0xC1,0x49);
+        emit2(st,0x31,0xD1);
+        // rax = abs(x)
+        emit4(st,0x48,0x89,0xC1,0x48);
+        emit4(st,0xF7,0xD8,0x48,0x0F);
+        emit2(st,0x48,0xC1);
+        // rcx = abs(y)
+        emit4(st,0x48,0x89,0xD1,0x48);
+        emit4(st,0xF7,0xD9,0x48,0x0F);
+        emit2(st,0x48,0xCA);
+        // r8 = scale
+        emit4(st,0x41,0xB8,0x00,0xCA);
+        emit2(st,0x9A,0x3B);
+        if bytes_eq(name,len,"$dmul",5) {
+            // 128-bit product divided by scale
+            emit4(st,0x48,0xF7,0xE1,0x4C);
+            emit2(st,0x89,0xC1);
+        } else if bytes_eq(name,len,"$ddiv",5) {
+            // 128-bit scaled numerator
+            emit3(st,0x49,0xF7,0xE0);
+        } else {
+            // decimal divided by a whole number
+            emit2(st,0x31,0xD2);
+        }
+        // half divisor
+        emit4(st,0x49,0x89,0xC8,0x49);
+        emit2(st,0xD1,0xE8);
+        // add before dividing to round ties away from zero
+        emit4(st,0x4C,0x01,0xC0,0x48);
+        emit3(st,0x83,0xD2,0x00);
+        // cmp rdx,rcx
+        emit3(st,0x48,0x39,0xCA);
+        emit2(st,0x0F,0x83); add_reloc(st,0,fail); // quotient overflow or division by zero
+        // div rcx / test rax,rax
+        emit4(st,0x48,0xF7,0xF1,0x48);
+        emit2(st,0x85,0xC0);
+        emit2(st,0x0F,0x88); add_reloc(st,0,fail); // magnitude exceeds i64::MAX
+        // restore sign
+        emit4(st,0x4D,0x85,0xC9,0x79);
+        emit4(st,0x03,0x48,0xF7,0xD8);
+        return 0;
+    }
+    emit2(st,0x0F,0x80); add_reloc(st,0,fail); // signed overflow
+    // reject the one value without a positive magnitude
+    emit4(st,0x48,0x89,0xC1,0x48);
+    emit2(st,0xF7,0xD9);
+    emit2(st,0x0F,0x80); add_reloc(st,0,fail); // out of range
+    return 0;
+}
+
+fn emit_decimal_error(st:i64)->i64 {
+    bind_lbl(st,get_fn_lbl(st,"$derror",7));
+    let off:i64=intern_str(st,"Decimal out of range or division by zero.\n",42);
+    emit3(st,0x48,0x8D,0x0D);
+    add_reloc(st,2,off);
+    emit1(st,0xBA); emit_u32(st,42);
+    emit_call(st,get_fn_lbl(st,"__rt_print",10));
+    emit1(st,0xB9); emit_u32(st,1);
+    emit_call(st,get_fn_lbl(st,"__rt_exit",9));
     return 0;
 }
 
@@ -934,6 +1056,16 @@ fn parse_primary(st: i64) -> i64 {
                 else if ai == 4 { emit2(st, 0x41, 0x5A); }
                 else if ai == 5 { emit2(st, 0x41, 0x5B); }
                 ai = ai - 1;
+            }
+            if bytes_eq(nptr,nlen,"$buf",4) {
+                // Bytes 8..40 precede the allocator arena at offset 64.
+                emit3(st,0x48,0x8D,0x05);
+                add_reloc(st,3,8);
+                return 0;
+            }
+            if nlen>=5 && load8(nptr)==36 && load8(nptr+1)==100 {
+                emit_decimal(st,nptr,nlen);
+                return 0;
             }
             if bytes_eq(nptr, nlen, "load8", 5) != 0 {
                 emit4(st, 0x48, 0x0F, 0xB6, 0x01);
@@ -1902,9 +2034,12 @@ fn script_word(st: i64, word: i64, size: i64) -> i64 {
 }
 
 // Script output state uses slots 0..5 for the ordinary token builder.
-// 6/7: variable count/table (ptr,len,is_text). 8/9: function count/table
-// (mangled name,len,arity,text input mask). 10: text comparison needed.
+// 6/7: variable count/table (ptr,len,is_text,binding token). 8/9: function
+// count/table (mangled name,len,arity,text mask,result slot,6 argument slots).
+// 10: text comparison needed.
 // 11/12: literal arena and bytes used. 13: in function. 14: final print.
+// 15: decimal flags indexed by declaration token. 16: promotion changed.
+// 17: decimal print needed. 18: return slot. 19: private function names.
 // No identifier from a script may invoke a system primitive directly.
 fn script_need(st: i64, kind: i64) -> i64 {
     if tk_k(st) != kind { syntax_error(); }
@@ -1926,19 +2061,20 @@ fn script_find(out: i64, ptr: i64, len: i64) -> i64 {
     let mut i: i64 = st_get(out,6);
     while i > 0 {
         i = i - 1;
-        let item: i64 = st_get(out,7) + 24*i;
+        let item: i64 = st_get(out,7) + 32*i;
         if bytes_eq(ptr,len,st_get(item,0),st_get(item,1)) { return item; }
     }
     return 0;
 }
 
-fn script_add(out: i64, ptr: i64, len: i64, txt: i64) -> i64 {
+fn script_add(out: i64, ptr: i64, len: i64, txt: i64, slot:i64) -> i64 {
     let i: i64 = st_get(out,6);
     if i >= 512 { limit_error(); }
-    let item: i64 = st_get(out,7) + 24*i;
+    let item: i64 = st_get(out,7) + 32*i;
     st_set(item,0,ptr);
     st_set(item,1,len);
     st_set(item,2,txt);
+    st_set(item,3,slot);
     st_set(out,6,i+1);
     return 0;
 }
@@ -1946,7 +2082,7 @@ fn script_add(out: i64, ptr: i64, len: i64, txt: i64) -> i64 {
 fn script_lookup(out: i64, ptr: i64, len: i64) -> i64 {
     let mut i: i64 = 0;
     while i < st_get(out,8) {
-        let f: i64 = st_get(out,9) + 32*i;
+        let f: i64 = st_get(out,9) + 88*i;
         if bytes_eq(ptr,len,st_get(f,0)+2,st_get(f,1)-2) { return f; }
         i = i + 1;
     }
@@ -2010,74 +2146,181 @@ fn script_call(st: i64, out: i64, level: i64) -> i64 {
         if (st_get(f,3) & (1 << i)) != 0 {
             script_text(st,out);
         } else {
-            script_expr(st,out,level+1);
+            script_bind(st,out,st_get(f,5+i),level+1);
         }
         i = i + 1;
     }
     script_need(st,55);
     push_tok(out,55,0,0);
+    return load8(st_get(out,15)+st_get(f,4));
+}
+
+// Wrap a validated token range in a private operation. Shift right in
+// reverse order so earlier values stay intact, even in nested expressions.
+fn script_gap(out:i64, at:i64, size:i64)->i64 {
+    let end:i64=st_get(out,5);
+    if end+size>32768 { limit_error(); }
+    let mut table:i64=2;
+    while table<=4 {
+        let ptr:i64=st_get(out,table);
+        let mut j:i64=end;
+        while j>at {
+            j=j-1;
+            arr_set(ptr,j+size,arr_get(ptr,j));
+        }
+        table=table+1;
+    }
+    st_set(out,5,end+size);
     return 0;
 }
 
-// Only forward known operands and operators. Precedence and short circuit
-// behavior are still implemented by the ordinary expression parser.
-fn script_expr(st: i64, out: i64, level: i64) -> i64 {
-    if level > 32 { syntax_error(); }
-    let start: i64 = st_get(st,6);
-    let mut more: i64 = 1;
-    while more != 0 {
-        if st_get(st,6) - start > 256 { syntax_error(); }
-        let mut unary: i64 = 0;
-        while tk_k(st) == 31 || tk_k(st) == 48 || script_word(st,"not",3) {
-            if unary >= 32 { syntax_error(); }
-            if tk_k(st) == 31 { push_tok(out,31,0,0); }
-            else { push_tok(out,48,0,0); }
-            tk_adv(st);
-            unary = unary + 1;
-        }
-        let k: i64 = tk_k(st);
-        if script_is_text(st,out) {
-            if tk_k1(st) == 41 { push_tok(out,48,0,0); }
-            script_part(out,"script_equal(",13);
-            script_text(st,out);
-            if tk_k(st) != 40 && tk_k(st) != 41 && !script_word(st,"is",2) { syntax_error(); }
-            tk_adv(st);
-            push_tok(out,53,0,0);
-            script_text(st,out);
-            push_tok(out,55,0,0);
-            st_set(out,10,1);
-        } else if k == 54 {
-            tk_adv(st);
-            push_tok(out,54,0,0);
-            script_expr(st,out,level+1);
-            script_need(st,55);
-            push_tok(out,55,0,0);
-        } else if k == 2 || k == 17 || k == 18 {
-            push_tok(out,k,tk_v(st),tk_l(st));
-            tk_adv(st);
-        } else if k == 1 && tk_k1(st) == 54 {
-            script_call(st,out,level);
-        } else if k == 1 && script_find(out,tk_v(st),tk_l(st)) != 0 {
-            push_tok(out,1,tk_v(st),tk_l(st));
-            tk_adv(st);
-        } else { syntax_error(); }
+fn script_wrap(out:i64, at:i64, end:i64, name:i64, len:i64)->i64 {
+    script_gap(out,end,1);
+    arr_set(st_get(out,2),end,55);
+    script_gap(out,at,2);
+    arr_set(st_get(out,2),at,1);
+    arr_set(st_get(out,3),at,name);
+    arr_set(st_get(out,4),at,len);
+    arr_set(st_get(out,2),at+1,54);
+    return 0;
+}
 
-        let mut op: i64 = tk_k(st);
-        if script_word(st,"and",3) { op = 46; }
-        else if script_word(st,"or",2) { op = 47; }
-        else if script_word(st,"is",2) { op = 40; }
-        if op >= 30 && op <= 47 {
-            tk_adv(st);
-            if (op == 33 || op == 34) && tk_k(st) == 2 && tk_v(st) == 0 { syntax_error(); }
-            push_tok(out,op,0,0);
-        } else { more = 0; }
+fn script_scale(out:i64, at:i64, end:i64)->i64 {
+    if end==at+1 && arr_get(st_get(out,2),at)==2 {
+        let n:i64=arr_get(st_get(out,3),at);
+        if n>=-9223372036 && n<=9223372036 {
+            arr_set(st_get(out,3),at,n*1000000000);
+            return 0;
+        }
+    }
+    return script_wrap(out,at,end,"$dscale",7);
+}
+
+fn script_bind(st:i64,out:i64,slot:i64,level:i64)->i64 {
+    let at:i64=st_get(out,5);
+    let flag:i64=st_get(out,15)+slot;
+    if script_expr(st,out,level) {
+        if load8(flag)==0 {
+            store8(flag,1);
+            st_set(out,16,1);
+        }
+    } else if load8(flag) {
+        script_scale(out,at,st_get(out,5));
     }
     return 0;
+}
+
+fn script_prec(op:i64)->i64 {
+    if op==47 { return 1; }
+    if op==46 { return 2; }
+    if op==38 { return 3; }
+    if op==39 { return 4; }
+    if op==37 { return 5; }
+    if op==40 || op==41 { return 6; }
+    if op>=42 && op<=45 { return 7; }
+    if op==35 || op==36 { return 8; }
+    if op==30 || op==31 { return 9; }
+    if op>=32 && op<=34 { return 10; }
+    return 0;
+}
+
+fn script_op(out:i64,op:i64,at:i64,mid:i64,left:i64,right:i64)->i64 {
+    if op>=46 || (left==0 && right==0) { return 0; }
+    if op>=35 && op<=39 { syntax_error(); }
+    if op<35 { arr_set(st_get(out,2),mid,53); }
+    if op==32 && left!=right {
+        script_wrap(out,at,st_get(out,5),"$dmix",5);
+        return 1;
+    }
+    if op==33 && right==0 {
+        script_wrap(out,at,st_get(out,5),"$dwhole",7);
+        return 1;
+    }
+    if right==0 { script_scale(out,mid+1,st_get(out,5)); }
+    if left==0 { script_scale(out,at,mid); }
+    if op>=40 { return 0; }
+    let mut name:i64="$dadd";
+    if op==31 { name="$dsub"; }
+    if op==32 { name="$dmul"; }
+    if op==33 { name="$ddiv"; }
+    if op==34 { name="$drem"; }
+    script_wrap(out,at,st_get(out,5),name,5);
+    return 1;
+}
+
+fn script_expr(st:i64,out:i64,level:i64)->i64 {
+    return script_binary(st,out,level,1,st_get(st,6));
+}
+
+fn script_binary(st:i64,out:i64,level:i64,min:i64,start:i64)->i64 {
+    if level>32 || st_get(st,6)-start>256 { syntax_error(); }
+    let at:i64=st_get(out,5);
+    let mut dec:i64=0;
+    let mut unary:i64=0;
+    let mut negate:i64=0;
+    while tk_k(st)==31 || tk_k(st)==48 || script_word(st,"not",3) {
+        if unary>=32 { syntax_error(); }
+        if tk_k(st)==31 { push_tok(out,31,0,0); }
+        else { push_tok(out,48,0,0); negate=1; }
+        tk_adv(st);
+        unary=unary+1;
+    }
+    let k:i64=tk_k(st);
+    if script_is_text(st,out) {
+        if tk_k1(st)==41 { push_tok(out,48,0,0); }
+        script_part(out,"script_equal(",13);
+        script_text(st,out);
+        if tk_k(st)!=40 && tk_k(st)!=41 && !script_word(st,"is",2) { syntax_error(); }
+        tk_adv(st);
+        push_tok(out,53,0,0);
+        script_text(st,out);
+        push_tok(out,55,0,0);
+        st_set(out,10,1);
+    } else if k==54 {
+        tk_adv(st);
+        push_tok(out,54,0,0);
+        dec=script_expr(st,out,level+1);
+        script_need(st,55);
+        push_tok(out,55,0,0);
+    } else if k==4 {
+        push_tok(out,2,tk_v(st),0);
+        dec=1;
+        tk_adv(st);
+    } else if k==2 || k==17 || k==18 {
+        push_tok(out,k,tk_v(st),tk_l(st));
+        tk_adv(st);
+    } else if k==1 && tk_k1(st)==54 {
+        dec=script_call(st,out,level);
+    } else if k==1 {
+        let var:i64=script_find(out,tk_v(st),tk_l(st));
+        if var==0 { syntax_error(); }
+        dec=load8(st_get(out,15)+st_get(var,3));
+        push_tok(out,1,tk_v(st),tk_l(st));
+        tk_adv(st);
+    } else { syntax_error(); }
+    if negate { dec=0; }
+
+    while 1 {
+        let mut op:i64=tk_k(st);
+        if script_word(st,"and",3) { op=46; }
+        else if script_word(st,"or",2) { op=47; }
+        else if script_word(st,"is",2) { op=40; }
+        let prec:i64=script_prec(op);
+        if prec<min { return dec; }
+        tk_adv(st);
+        if (op==33 || op==34) && (tk_k(st)==2 || tk_k(st)==4) && tk_v(st)==0 { syntax_error(); }
+        let mid:i64=st_get(out,5);
+        push_tok(out,op,0,0);
+        let rhs:i64=script_binary(st,out,level,prec+1,start);
+        dec=script_op(out,op,at,mid,dec,rhs);
+    }
+    return dec;
 }
 
 fn script_assign(st: i64, out: i64) -> i64 {
     if tk_k(st) == 11 { tk_adv(st); }
     script_name(st);
+    let mut slot:i64=st_get(st,6);
     let ptr: i64 = tk_v(st);
     let len: i64 = tk_l(st);
     tk_adv(st);
@@ -2089,13 +2332,14 @@ fn script_assign(st: i64, out: i64) -> i64 {
         push_tok(out,1,ptr,len);
         script_part(out,":i64=",5);
     } else {
+        slot=st_get(prior,3);
         if st_get(prior,2) != txt { syntax_error(); }
         push_tok(out,1,ptr,len);
         push_tok(out,49,0,0);
     }
     if txt != 0 { script_text(st,out); }
-    else { script_expr(st,out,0); }
-    if prior == 0 { script_add(out,ptr,len,txt); }
+    else { script_bind(st,out,slot,0); }
+    if prior == 0 { script_add(out,ptr,len,txt,slot); }
     push_tok(out,52,0,0);
     return 0;
 }
@@ -2120,8 +2364,15 @@ fn script_print(st: i64, out: i64, depth: i64) -> i64 {
         let pos: i64 = st_get(out,5);
         push_tok(out,1,"$number",7);
         push_tok(out,54,0,0);
-        script_expr(st,out,0);
-        if depth == 0 && tk_k(st) == 0 {
+        if script_expr(st,out,0) {
+            arr_set(st_get(out,3),pos,"script_decimal");
+            arr_set(st_get(out,4),pos,14);
+            push_tok(out,53,0,0);
+            push_tok(out,1,"$buf",4);
+            push_tok(out,54,0,0);
+            push_tok(out,55,0,0);
+            st_set(out,17,1);
+        } else if depth == 0 && tk_k(st) == 0 {
             // Return a final result directly to the startup formatter.
             arr_set(st_get(out,2),pos,16);
             st_set(out,14,1);
@@ -2166,7 +2417,7 @@ fn script_block(st: i64, out: i64, depth: i64, loops: i64) -> i64 {
                 push_tok(out,1,counter,2);
             }
             push_tok(out,49,0,0);
-            script_expr(st,out,0);
+            if script_expr(st,out,0) { syntax_error(); }
             if !script_word(st,"times",5) { syntax_error(); }
             tk_adv(st);
             script_part(out,"; while",7);
@@ -2203,7 +2454,7 @@ fn script_block(st: i64, out: i64, depth: i64, loops: i64) -> i64 {
             if st_get(out,13) == 0 { syntax_error(); }
             tk_adv(st);
             push_tok(out,16,0,0);
-            script_expr(st,out,0);
+            script_bind(st,out,st_get(out,18),0);
             push_tok(out,52,0,0);
         } else if tk_k(st) == 1 && tk_k1(st) == 54 {
             script_call(st,out,0);
@@ -2222,8 +2473,13 @@ fn script_function(st: i64, out: i64) -> i64 {
     if script_lookup(out,tk_v(st),tk_l(st)) != 0 { syntax_error(); }
     let count: i64 = st_get(out,8);
     if count >= 500 { limit_error(); }
-    let f: i64 = st_get(out,9)+32*count;
-    let name: i64 = mem_alloc(tk_l(st)+2);
+    let f: i64 = st_get(out,9)+88*count;
+    st_set(f,4,st_get(st,6));
+    st_set(out,18,st_get(st,6));
+    let name:i64=st_get(out,19)+st_get(out,20);
+    let used:i64=st_get(out,20)+tk_l(st)+2;
+    if used>263168 { limit_error(); }
+    st_set(out,20,used);
     copy_bytes(name,"$f",2);
     copy_bytes(name+2,tk_v(st),tk_l(st));
     st_set(f,0,name);
@@ -2248,7 +2504,8 @@ fn script_function(st: i64, out: i64) -> i64 {
             }
             script_name(st);
             if script_find(out,tk_v(st),tk_l(st)) != 0 { syntax_error(); }
-            script_add(out,tk_v(st),tk_l(st),txt);
+            st_set(f,5+n,st_get(st,6));
+            script_add(out,tk_v(st),tk_l(st),txt,st_get(st,6));
             push_tok(out,1,tk_v(st),tk_l(st));
             script_part(out,":i64",4);
             tk_adv(st);
@@ -2276,17 +2533,40 @@ fn lower_script(st: i64) -> i64 {
     st_set(out,2,mem_alloc(262144));
     st_set(out,3,mem_alloc(262144));
     st_set(out,4,mem_alloc(262144));
-    st_set(out,7,mem_alloc(512*24));
-    st_set(out,9,mem_alloc(500*32));
+    st_set(out,7,mem_alloc(512*32));
+    st_set(out,9,mem_alloc(500*88));
     st_set(out,11,mem_alloc(425984));
-    while script_word(st,"function",8) { script_function(st,out); }
-    script_part(out,"fn main() -> i64 {",18);
-    script_block(st,out,0,0);
-    if tk_k(st) != 0 { syntax_error(); }
+    st_set(out,15,mem_alloc(32768));
+    st_set(out,19,mem_alloc(263168));
+    // Binding flags only move from whole to decimal. A call can promote
+    // a parameter or return slot declared earlier. Reuse the same arenas.
+    let mut passes:i64=0;
+    st_set(out,16,1);
+    while st_get(out,16) {
+        passes=passes+1;
+        if passes>64 { limit_error(); }
+        st_set(st,6,0);
+        st_set(st,34,0);
+        st_set(out,5,0);
+        st_set(out,6,0);
+        st_set(out,8,0);
+        st_set(out,12,0);
+        st_set(out,14,0);
+        st_set(out,16,0);
+        st_set(out,17,0);
+        st_set(out,20,0);
+        while script_word(st,"function",8) { script_function(st,out); }
+        script_part(out,"fn main() -> i64 {",18);
+        script_block(st,out,0,0);
+        if tk_k(st)!=0 { syntax_error(); }
+    }
     if st_get(out,14) == 0 { script_part(out,"win_exit(0); return 0;",22); }
     push_tok(out,57,0,0);
     if st_get(out,10) != 0 {
         script_part(out,"fn script_equal(a:i64,b:i64)->i64 { let n=load64(a); if n!=load64(b) { return 0; } let mut i:i64=8; while i<n+8 { if load8(a+i)!=load8(b+i) { return 0; } i=i+1; } return 1; }",174);
+    }
+    if st_get(out,17) {
+        script_part(out,"fn script_decimal(x:i64,p:i64)->i64 { let mut v=x; if v<0 { v=-v; } let mut i=p+31; store8(i,10); let mut n=9; while n>0 { let d=v%10; if d!=0 || i!=p+31 { i=i-1; store8(i,d+48); } v=v/10; n=n-1; } if i!=p+31 { i=i-1; store8(i,46); } i=i-1; store8(i,v%10+48); v=v/10; while v>0 { i=i-1; store8(i,v%10+48); v=v/10; } if x<0 { i=i-1; store8(i,45); } win_print_str(i,p+32-i); return 0; }",384);
     }
     push_tok(out,0,0,0);
     st_set(st,2,st_get(out,2));
@@ -2387,6 +2667,7 @@ fn main() -> i64 {
             parse_fn(st);
         }
         if st_get(st, 34) != 0 { emit_number_printer(st); }
+        if st_get(st,35)!=0 { emit_decimal_error(st); }
         out_len = assemble_pe64(st);
     }
     let written: i64 = win_write_file(out_path, st_get(st, 28), out_len);

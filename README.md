@@ -15,6 +15,19 @@ Save one line as `first.z0`.
 print "Hello world"
 ```
 
+[Try decimals in the playground](https://z3r0.miwilabs.ch/#play).
+One scoop costs CHF 1.25. What do three scoops cost?
+
+```text
+scoops = 3
+print scoops * 1.25
+```
+
+This prints `3.75`. Change 3 to 5 and run it again. You should see `6.25`.
+Decimals work in variables, comparisons, loops and functions. For a
+fractional answer, write `7.0 / 2` to get `3.5`. The whole-number
+expression `7 / 2` still gives `3`.
+
 Now give a player five points for each star. What happens if you change 3 to 6?
 
 ```text

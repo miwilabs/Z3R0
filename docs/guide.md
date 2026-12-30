@@ -31,9 +31,52 @@ print 7 % 2
 ```
 
 You get 14, 20, 3 and 1. Parentheses go first. Use `+` to add,
-`-` to subtract and `*` to multiply. Division keeps the whole part
+`-` to subtract and `*` to multiply. Whole-number division keeps the whole part
 and `%` gives the remainder. Use a nonzero divisor. If you calculate
 the divisor, check it before dividing.
+
+### Try decimals
+
+An ice cream shop charges CHF 1.25 per scoop. Start with
+[three scoops](../examples/scoops.z0), then try a different price.
+
+```text
+scoops = 3
+print scoops * 1.25
+```
+
+You get `3.75`. Use a point for the decimal separator. You can write
+`0.5` or `.5` for one half. Try these four calculations.
+
+```text
+print 0.1 + 0.2
+print 7 / 2
+print 7.0 / 2
+print 2.0 / 3
+```
+
+The results are `0.3`, `3`, `3.5` and `0.666666667`. To keep the
+fraction in a division, give at least one side a decimal point.
+
+```text
+function half(amount)
+    return amount / 2
+end
+
+total = 0
+repeat 3 times
+    total = total + 1.25
+end
+if total < 4.0 then
+    print half(total)
+end
+```
+
+This prints `1.875`. A variable can start at zero and collect decimals.
+The compiler gives each variable, function input and return value one
+numeric type across the script. If a function receives a decimal for an
+input, that input uses decimals for every call. Keep repeat counts and
+bit operations in whole numbers.
 
 ### Choose an ending
 
@@ -108,9 +151,15 @@ For a second challenge, predict the last number in [bonus.z0](../examples/bonus.
 * Both Windows x64 compilers turn scripts into ordinary native code. The executable
   has no interpreter or browser limits. Literal repeat counts range from 0 to
   10,000 and you can nest up to eight repeats. Choose a stopping rule for every loop.
-* Math uses signed 64-bit whole numbers. Addition, subtraction and multiplication
+* Whole numbers use signed 64-bit integers. Addition, subtraction and multiplication
   wrap on overflow. Division truncates toward zero. A computed zero divisor or
   dividing the smallest integer by -1 stops a native program.
+* Short scripts store decimals as signed integers scaled by 1,000,000,000.
+  The range is -9223372036.854775807 through 9223372036.854775807.
+  Use up to nine digits after the point. Decimal products and quotients
+  round to the nearest billionth, with ties rounded away from zero.
+  Decimal overflow and division by zero stop the program with an error.
+  Printing leaves off trailing fractional zeroes.
 * Use one syntax per file. The typed form below works as before. The separate
   standalone kernel edition, DLL and PTX modes keep their existing syntax.
 

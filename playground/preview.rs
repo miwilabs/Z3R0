@@ -32,6 +32,32 @@ struct Preview<'a> {
     exited: bool,
 }
 
+const SCALE: i128 = 1_000_000_000;
+fn decimal(op: &str, x: i64, y: i64) -> Result<i64> {
+    let (a, b) = (x as i128, y as i128);
+    let rounded = |n: i128, d: i128| -> Result<i128> {
+        if d == 0 {
+            return Err("You cannot divide by zero.");
+        }
+        Ok(((n.abs() + d.abs() / 2) / d.abs()) * n.signum() * d.signum())
+    };
+    let value = match op {
+        "$dscale" => a * SCALE,
+        "$dadd" => a + b,
+        "$dsub" => a - b,
+        "$dmix" => a * b,
+        "$ddiv" => rounded(a * SCALE, b)?,
+        "$dwhole" => rounded(a, b)?,
+        "$dmul" => rounded(a * b, SCALE)?,
+        "$drem" => a.checked_rem(b).ok_or("You cannot divide by zero.")?,
+        _ => return Err(INVALID),
+    };
+    if value.abs() > i64::MAX as i128 {
+        return Err("This decimal is too large.");
+    }
+    Ok(value as i64)
+}
+
 impl<'a> Preview<'a> {
     fn tick(&mut self, depth: usize) -> Result<()> {
         if depth > 160 {
@@ -58,6 +84,21 @@ impl<'a> Preview<'a> {
                     .push_str(std::str::from_utf8(bytes).map_err(|_| INVALID)?);
             }
             ("$number", [Number(n)]) => writeln!(self.output, "{n}").unwrap(),
+            ("$buf", []) => return Ok(0),
+            ("$dscale", [Number(x)]) => return decimal(name, *x, 0),
+            (op, [Number(x), Number(y)]) if op.starts_with("$d") => return decimal(op, *x, *y),
+            ("script_decimal", [Number(x), Number(0)]) => {
+                let m = (*x as i128).abs();
+                if *x < 0 {
+                    self.output.push('-');
+                }
+                write!(self.output, "{}", m / SCALE).unwrap();
+                if m % SCALE != 0 {
+                    let digits = format!(".{:09}", m % SCALE);
+                    self.output.push_str(digits.trim_end_matches('0'));
+                }
+                self.output.push('\n');
+            }
             ("script_equal", [Bytes(a), Bytes(b)]) => return Ok((a == b) as i64),
             ("load64", [Bytes(b)]) if b.len() >= 8 => {
                 return Ok(i64::from_le_bytes(b[..8].try_into().unwrap()));
@@ -288,4 +329,28 @@ fn browser_bounds() {
         assert!(preview(src).is_err(), "{src}");
     }
     assert_eq!(preview("print 2 + 3").unwrap(), "5\n");
+}
+
+#[cfg(test)]
+#[test]
+fn decimal_preview() {
+    for (code,want) in [
+        (include_str!("../examples/scoops.z0"),"3.75\n"),
+        ("print 0.1+0.2 print 7/2 print 7.0/2 print 2.0/3", "0.3\n3\n3.5\n0.666666667\n"),
+        ("function half(amount) return amount / 2 end total=0 repeat 3 times total=total+1.25 end if total<4.0 then print half(total) end", "1.875\n"),
+        ("x=1 if false x=2.5 end print x/2", "0.5\n"),
+        ("print (-2.5 + 1) * .5 print 3%0.8 print .000000001 / -2", "-0.75\n0.6\n-0.000000001\n"),
+    ] {
+        assert_eq!(preview(code).unwrap(),want,"{code}");
+    }
+    for code in [
+        "repeat 1.5 times end",
+        "print 1.2345678901",
+        "print 3.4.5",
+        "x=0 print 1.25/x",
+        "print 9223372036.854775807 * 2",
+        "print -9223372036.854775807 - 0.000000001",
+    ] {
+        assert!(preview(code).is_err(), "{code}");
+    }
 }

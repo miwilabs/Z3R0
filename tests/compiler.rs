@@ -178,6 +178,22 @@ fn bootstrap_and_examples() {
         ("function win_exit(x) return x+2 end print win_exit(3)", "5\n"),
         ("function main(x) return x end print main(5)", "5\n"),
         ("print 3 << 2 print 7 & 2 print true and not false", "12\n2\n1\n"),
+        (include_str!("../examples/scoops.z0"), "3.75\n"),
+        ("print 7/2 print 7.0/2 print 7/2.0 print 7.0/2.0", "3\n3.5\n3.5\n3.5\n"),
+        ("print 0.1+0.2 print 0.1+0.2 is 0.3 print .05+1.2 print 0.000000001", "0.3\n1\n1.25\n0.000000001\n"),
+        ("print 1.5+2*3 print (1.5+2)*3 print 1.5+7/2 print 1/2+1.5", "7.5\n10.5\n4.5\n1.5\n"),
+        ("print -5.25%2 print 5%.75 print -4.5/-2.5 print 0.00 print -0.00", "-1.25\n0.5\n1.8\n0\n0\n"),
+        ("price=1.25 total=0 repeat 3 times total=total+price end print total", "3.75\n"),
+        ("n=0 while n < 1.0 do n=n+.25 end if n>=1 and n<1.5 then print n else print 0 end","1\n"),
+        ("function half(n) return n/2 end print half(7.0) print half(-3.5)", "3.5\n-1.75\n"),
+        ("function bonus(n) return n*1.25 end print bonus(4) print bonus(1.5)", "5\n1.875\n"),
+        ("function cost(n) if n>0 then return 1.25+cost(n-1) else return 0 end end print cost(3)", "3.75\n"),
+        ("function show(text label,n) print label print n end show(\"Price\",2.50)", "Price\n2.5\n"),
+        ("a=1 if true a=2.5 end b=2 print b+a print (b+2)*a print b < a print a!=b", "4.5\n10\n1\n1\n"),
+        ("print 2.0/3 print -.000000001/2 print .000000001*.5 print -1.0/3", "0.666666667\n-0.000000001\n0.000000001\n-0.333333333\n"),
+        ("print 9223372036.854775807 print -9223372036.854775807 print 4000000000.25*1.5", "9223372036.854775807\n-9223372036.854775807\n6000000000.375\n"),
+        ("x=0.0 print x!=0 and 42.0/x>0 print true or (1.0/x) print not 0.0","0\n1\n1\n"),
+        ("print \"1.25\" // 3.14\nprint 1_000.25-0.5 print 1.25==1.250", "1.25\n999.75\n1\n"),
     ];
     let invalid = [
         "print", "print 3 +", "print \"Hi", "repeat 2 print \"x\" end", "repeat 3 times",
@@ -191,6 +207,10 @@ fn bootstrap_and_examples() {
         "function f() return 1 end function f() return 2 end", "return 1",
         "function f(n) return n end print f(\"invalid\")", "function f(text n) print n end f(12)",
         "function f() return x end x=5 print f()", "print \"Hi\" + 1",
+        "print 1.2.3", "print 1.", "print .", "print 0.0000000001",
+        "print 9223372036.854775808", "print 9223372037.0", "print 1.0/0.0",
+        "repeat 2.5 times print 1 end", "x=.25 repeat x times end",
+        "print 1.5 & 1", "print 1 << 2.5", "print 4.5 % .0", "print 1.1_2",
     ];
     for (source, want) in scripts {
         if !source.starts_with("fn ") {
@@ -223,9 +243,32 @@ fn bootstrap_and_examples() {
                     "different output for {source}"
                 );
             }
-            let result = Command::new(output).output().unwrap();
+            let result = Command::new(&output)
+                .output()
+                .unwrap_or_else(|e| panic!("Cannot run {output} for {source}: {e}"));
             assert!(result.status.success(), "{source}: {result:?}");
             assert_eq!(result.stdout, want.as_bytes(), "{source}");
+        }
+        // Invalid decimal arithmetic must reach the error path before x64 DIV.
+        for (n, src) in [
+            "n=0.0 print 1/n",
+            "n=0 print 1.0%n",
+            "print 9223372036.854775807+.000000001",
+            "print -9223372036.854775807-.000000001",
+            "print 9223372036.854775807*2.0",
+            "print 9223372036.854775807/0.000000001",
+        ]
+        .iter()
+        .enumerate()
+        {
+            assert!(playground::preview(src).is_err(), "{src}");
+            let output = format!("{dir}/decimal-error-{n}-{id}.exe");
+            fs::write(&input, src).unwrap();
+            let build = Command::new(tool).args([&input, &output]).output().unwrap();
+            assert!(build.status.success(), "{src}: {build:?}");
+            let run = Command::new(&output).output().unwrap();
+            assert_eq!(run.status.code(), Some(1), "{src}");
+            assert_eq!(run.stdout, b"Decimal out of range or division by zero.\n");
         }
         for bad in invalid {
             let output = format!("{dir}/invalid.exe");

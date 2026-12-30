@@ -24,6 +24,7 @@ pub enum SysTokKind {
     At,
     Ident(String),
     Int(i64),
+    Decimal(i64),
     Str(Vec<u8>),
     Plus,
     Minus,
@@ -93,6 +94,72 @@ pub fn lex_z0_sys(src: &str) -> Result<Vec<SysTok>, (SysSpan, String)> {
             continue;
         }
         let span = SysSpan { line, col };
+
+        // Dot remains field access in typed source. Short scripts accept
+        // digits on both sides or a leading point, as in .25.
+        if (b.is_ascii_digit() || b == b'.')
+            && matches!(
+                toks.first(),
+                Some(SysTok {
+                    kind: SysTokKind::Ident(_)
+                        | SysTokKind::Let
+                        | SysTokKind::If
+                        | SysTokKind::While,
+                    ..
+                })
+            )
+        {
+            let mut point = i;
+            while point < n && (bytes[point].is_ascii_digit() || bytes[point] == b'_') {
+                point += 1;
+            }
+            if bytes.get(point) == Some(&b'.')
+                && bytes.get(point + 1).is_some_and(u8::is_ascii_digit)
+            {
+                let mut end = point + 1;
+                let mut value = 0i64;
+                let too_big = || {
+                    (
+                        span,
+                        "Use a decimal between -9223372036.854775807 and 9223372036.854775807."
+                            .to_string(),
+                    )
+                };
+                for c in bytes[i..point].iter().filter(|c| **c != b'_') {
+                    value = value
+                        .checked_mul(10)
+                        .and_then(|v| v.checked_add((c - b'0') as i64))
+                        .ok_or_else(too_big)?;
+                }
+                for _ in 0..9 {
+                    let mut digit = 0;
+                    if end < n && bytes[end].is_ascii_digit() {
+                        digit = (bytes[end] - b'0') as i64;
+                        end += 1;
+                    }
+                    value = value
+                        .checked_mul(10)
+                        .and_then(|v| v.checked_add(digit))
+                        .ok_or_else(too_big)?;
+                }
+                if bytes
+                    .get(end)
+                    .is_some_and(|c| c.is_ascii_digit() || *c == b'.' || *c == b'_')
+                {
+                    return Err((
+                        span,
+                        "Use one decimal point and up to nine digits after it.".into(),
+                    ));
+                }
+                toks.push(SysTok {
+                    kind: SysTokKind::Decimal(value),
+                    span,
+                });
+                col += end - i;
+                i = end;
+                continue;
+            }
+        }
 
         // String literal `"..."`
         if b == b'"' {
@@ -929,6 +996,9 @@ pub fn typecheck_z0_sys(prog: &SysProgram) -> Result<HashMap<String, StructLayou
 
     fn builtin_arity(name: &str) -> Option<usize> {
         match name {
+            "$buf" => Some(0),
+            "$dscale" => Some(1),
+            "$dadd" | "$dsub" | "$dmix" | "$dmul" | "$ddiv" | "$dwhole" | "$drem" => Some(2),
             "rdtsc_now" => Some(0),
             "$number" | "mem_alloc" | "load8" | "load32" | "load64" | "win_exit" | "f64_sqrt"
             | "f64_load" | "i64_to_f64" | "f64_to_i64" | "f64_to_f32_bits" | "f32_bits_to_f64"
@@ -1383,6 +1453,70 @@ impl SysCodegen {
         ]);
         let print_lbl = self.fn_label("__rt_win_print_str");
         self.emit_call_lbl(print_lbl);
+    }
+
+    // Inputs in RCX and RDX, result in RAX. Scaled integers carry nine
+    // fractional places. All checks share a single cold failure branch.
+    fn emit_decimal(&mut self, name: &str) {
+        let fail = self.fn_label("$derror");
+        self.emit(&[0x48, 0x89, 0xC8]); // mov rax,rcx
+        if name == "$dadd" {
+            self.emit(&[0x48, 0x01, 0xD0]); // add rax,rdx
+        } else if name == "$dsub" {
+            self.emit(&[0x48, 0x29, 0xD0]); // sub rax,rdx
+        } else if name == "$dscale" {
+            self.emit(&[0x48, 0x69, 0xC1, 0x00, 0xCA, 0x9A, 0x3B]); // imul rax,rcx,1000000000
+        } else if name == "$dmix" {
+            self.emit(&[0x48, 0x0F, 0xAF, 0xC2]); // imul rax,rdx (one whole factor)
+        } else if name == "$drem" {
+            self.emit(&[0x48, 0x89, 0xD1, 0x48, 0x85, 0xC9]); // check the divisor
+            self.emit(&[0x0F, 0x84]);
+            self.emit_reloc(RelocKind::Label, fail); // zero
+            self.emit(&[0x48, 0x99, 0x48, 0xF7, 0xF9, 0x48, 0x89, 0xD0]); // cqo / idiv rcx / mov rax,rdx
+            return;
+        } else {
+            self.emit(&[0x49, 0x89, 0xC1, 0x49, 0x31, 0xD1]); // save result sign in r9
+            self.emit(&[0x48, 0x89, 0xC1, 0x48, 0xF7, 0xD8, 0x48, 0x0F, 0x48, 0xC1]); // rax = abs(x)
+            self.emit(&[0x48, 0x89, 0xD1, 0x48, 0xF7, 0xD9, 0x48, 0x0F, 0x48, 0xCA]); // rcx = abs(y)
+            self.emit(&[0x41, 0xB8, 0x00, 0xCA, 0x9A, 0x3B]); // r8 = scale
+            if name == "$dmul" {
+                self.emit(&[0x48, 0xF7, 0xE1, 0x4C, 0x89, 0xC1]); // 128-bit product divided by scale
+            } else if name == "$ddiv" {
+                self.emit(&[0x49, 0xF7, 0xE0]); // 128-bit scaled numerator
+            } else {
+                self.emit(&[0x31, 0xD2]); // decimal divided by a whole number
+            }
+            self.emit(&[0x49, 0x89, 0xC8, 0x49, 0xD1, 0xE8]); // half divisor
+            self.emit(&[0x4C, 0x01, 0xC0, 0x48, 0x83, 0xD2, 0x00]); // add before dividing to round ties away from zero
+            self.emit(&[0x48, 0x39, 0xCA]); // cmp rdx,rcx
+            self.emit(&[0x0F, 0x83]);
+            self.emit_reloc(RelocKind::Label, fail); // quotient overflow or division by zero
+            self.emit(&[0x48, 0xF7, 0xF1, 0x48, 0x85, 0xC0]); // div rcx / test rax,rax
+            self.emit(&[0x0F, 0x88]);
+            self.emit_reloc(RelocKind::Label, fail); // magnitude exceeds i64::MAX
+            self.emit(&[0x4D, 0x85, 0xC9, 0x79, 0x03, 0x48, 0xF7, 0xD8]); // restore sign
+            return;
+        }
+        self.emit(&[0x0F, 0x80]);
+        self.emit_reloc(RelocKind::Label, fail); // signed overflow
+        self.emit(&[0x48, 0x89, 0xC1, 0x48, 0xF7, 0xD9]); // reject the one value without a positive magnitude
+        self.emit(&[0x0F, 0x80]);
+        self.emit_reloc(RelocKind::Label, fail); // out of range
+    }
+    fn emit_decimal_error(&mut self, fail: usize) {
+        self.bind(fail);
+        let msg = b"Decimal out of range or division by zero.\n";
+        let off = self.intern_string(msg);
+        self.emit(&[0x48, 0x8D, 0x0D]);
+        self.emit_reloc(RelocKind::RdataOff, off);
+        self.emit(&[0xBA]);
+        self.emit_u32(msg.len() as u32);
+        let print = self.fn_label("__rt_win_print_str");
+        self.emit_call_lbl(print);
+        self.emit(&[0xB9]);
+        self.emit_u32(1);
+        let exit = self.fn_label("__rt_win_exit");
+        self.emit_call_lbl(exit);
     }
 
     fn emit_number_printer(&mut self) {
@@ -2137,6 +2271,9 @@ impl SysCodegen {
                         0xC5, 0xF8, 0x77, // vzeroupper
                         0x31, 0xC0, // xor eax, eax
                     ]),
+                    "$buf" => self.emit_lea_bss_rax(8),
+                    "$dscale" | "$dadd" | "$dsub" | "$dmix" | "$dmul" | "$ddiv" | "$dwhole"
+                    | "$drem" => self.emit_decimal(name),
                     "mem_alloc" => {
                         let l = self.fn_label("__rt_mem_alloc");
                         self.emit_call_lbl(l);
@@ -2374,6 +2511,9 @@ pub fn compile_z0_sys_to_pe64(src: &str) -> Result<Vec<u8>, String> {
     }
     if cg.fn_labels.contains_key("$number") {
         cg.emit_number_printer();
+    }
+    if let Some(&fail) = cg.fn_labels.get("$derror") {
+        cg.emit_decimal_error(fail);
     }
     cg.build_pe64()
 }
